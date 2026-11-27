@@ -1,5 +1,5 @@
 // The deck's home (STICKY_AGENT_DECK §4): the startup screen for `motion.startup-hold`, then the carousel — the overview, then one page per
-// agent in the deck's order — that turns by UP and DOWN, through the focus walk, and by a sideways swipe. One mascot stands in the place
+// agent in the deck's order — that turns by its page dots, opened with OK, and by a sideways swipe, both wrapping round. One mascot stands in the place
 // the home view puts it, in front of every element, playing its state's move; the foot (link, Wi-Fi, sound, settings, power) and the page dots
 // persist as pages change; everything else is the page's and is built again from the model whenever a record or a page turn changes it.
 
@@ -76,7 +76,6 @@ private:
     void UpdateMascot(bool turned);
     void UpdateLink();
     void TurnTo(int page);
-    void WalkTo(int dir);
     int Pages() const { return static_cast<int>(pages_count_) + 1; }
     const Agent *CurrentAgent() const;
 
@@ -85,7 +84,11 @@ private:
     void Heard(const model::Change &change);
     static void OnTick(lv_timer_t *t);
     static void OnSwipe(int32_t dir, void *user);
-    static void OnGuard(lv_event_t *e);
+    void TurnBy(int step);
+    static void OnDotsClicked(lv_event_t *e);
+    static void OnDotsKey(lv_event_t *e);
+    static void OnDotsCancel(lv_event_t *e);
+    static void OnDotsDefocused(lv_event_t *e);
     static void OnStopClicked(lv_event_t *e);
     static void OnOpenWaiting(lv_event_t *);
     static void OnReview(lv_event_t *e);
@@ -95,7 +98,6 @@ private:
     static void OnSettings(lv_event_t *);
     static void OnPower(lv_event_t *);
     static void OnSound(lv_event_t *e);
-    static void OnDefocused(lv_event_t *e);
 
     lv_obj_t *root_ = nullptr;
     lv_group_t *group_ = nullptr;
@@ -117,9 +119,9 @@ private:
 
     // The carousel's persistent parts.
     lv_obj_t *page_ = nullptr;
-    lv_obj_t *guard_prev_ = nullptr;
     lv_obj_t *stop_ = nullptr;
-    lv_obj_t *guard_next_ = nullptr;
+    lv_obj_t *dots_stop_ = nullptr;  // the page dots as a stop: OK opens them, UP and DOWN turn the pages, OK closes them
+    uint16_t dots_opened_id_ = 0;    // the page on view when OK opened the dots, by its agent (0 the overview): holding OK turns back to it
     lv_obj_t *content_ = nullptr;
     Clock clock_;
     lv_obj_t *dots_ = nullptr;
@@ -130,7 +132,6 @@ private:
     lv_obj_t *sound_ = nullptr;
     lv_obj_t *settings_ = nullptr;
     lv_obj_t *power_ = nullptr;
-    lv_obj_t *last_defocused_ = nullptr;
     lv_timer_t *tick_ = nullptr;
     int subscription_ = 0;
 
@@ -157,17 +158,6 @@ private:
 Home &s_home = lvgl_display::InPsram<Home>();  // in PSRAM (lvgl_display::InPsram): the LVGL task's alone
 
 // --- Building ---------------------------------------------------------------------------------------------------------------------
-
-// A one-pixel stop in the focus group that takes no touch and draws nothing: the walk's guards (below).
-lv_obj_t *MakeGuard(lv_obj_t *page, lv_group_t *group)
-{
-    lv_obj_t *guard = Bare(page);
-    lv_obj_set_ignore_layout(guard, true);
-    lv_obj_set_size(guard, 1, 1);
-    lv_obj_set_pos(guard, 0, 0);
-    lv_group_add_obj(group, guard);
-    return guard;
-}
 
 void Home::Create(lv_obj_t *root, lv_group_t *group)
 {
@@ -289,18 +279,26 @@ void Home::BuildCarousel()
     splash_ = nullptr;
     carousel_ = true;
     page_ = widgets::MakeSwipePage(root_, kGlassW, kGlassH, OnSwipe, this);
-    // The walk's stops, in the order UP and DOWN reach them: a guard, the page's own stop, a guard, then the foot's icons. A guard turns the
-    // page the walk steps onto it from the stop, and gives the focus straight back, so the focus stays on the page; at the last or first page
-    // it passes on to the foot instead, and from the foot it comes back to the last or first page (WalkTo).
-    guard_prev_ = MakeGuard(page_, group_);
+    // The walk's stops, in the order UP and DOWN reach them, wrapping: the page's own stop, the page dots, then the foot's icons — never
+    // through every page; OK opens the dots, UP and DOWN then turn the pages, OK closes them (the person, 2026-11-27).
     stop_ = Bare(page_);
     lv_obj_set_ignore_layout(stop_, true);
     lv_obj_set_style_radius(stop_, dt::kRoundedLg, 0);
     ui::RingOutside(stop_);
     lv_group_add_obj(group_, stop_);
-    lv_obj_add_event_cb(stop_, OnDefocused, LV_EVENT_DEFOCUSED, this);
     lv_obj_add_event_cb(stop_, OnStopClicked, LV_EVENT_CLICKED, this);
-    guard_next_ = MakeGuard(page_, group_);
+    dots_stop_ = Bare(page_);
+    lv_obj_set_ignore_layout(dots_stop_, true);
+    lv_obj_set_style_radius(dots_stop_, dt::kRoundedLg, 0);
+    ui::RingOutside(dots_stop_);
+    // Open, the ring is the slider's: `spacing.stroke.edit`, `spacing.focus-offset` outside the dots, reaching 10 px, 6 px clear of the foot.
+    ui::RingEditing(dots_stop_);
+    lv_group_add_obj(group_, dots_stop_);
+    lv_obj_add_event_cb(dots_stop_, OnDotsClicked, LV_EVENT_CLICKED, this);
+    lv_obj_add_event_cb(dots_stop_, OnDotsKey, LV_EVENT_KEY, this);
+    lv_obj_add_event_cb(dots_stop_, OnDotsCancel, LV_EVENT_CANCEL, this);
+    lv_obj_add_event_cb(dots_stop_, OnDotsDefocused, LV_EVENT_DEFOCUSED, this);
+    lv_obj_remove_flag(dots_stop_, LV_OBJ_FLAG_CLICKABLE);  // the keys' alone: no tap target, a swipe turns pages by touch
 
     content_ = Bare(page_);
     lv_obj_set_ignore_layout(content_, true);
@@ -310,12 +308,10 @@ void Home::BuildCarousel()
 
     clock_.Build(page_);
     BuildFoot();
-    // The group focused the first stop added, a guard, before any listened; the page's own stop has it, with no ring, and the guards listen
-    // from here on.
+    // The page's own stop takes the focus, with no ring; a page with nothing to press then hides it and hands the focus to the dots, or
+    // with the overview alone to the foot's Wi-Fi icon (PlaceStop).
     lv_group_focus_obj(stop_);
     lv_obj_remove_state(stop_, LV_STATE_FOCUS_KEY);
-    lv_obj_add_event_cb(guard_prev_, OnGuard, LV_EVENT_FOCUSED, this);
-    lv_obj_add_event_cb(guard_next_, OnGuard, LV_EVENT_FOCUSED, this);
     stage_.Build(page_, kMascotX, kMascotY, kMascotCell);
     stage_.SetHeard(model::SoundOn());
     stage_.ToFront();
@@ -341,9 +337,6 @@ void Home::BuildFoot()
     lv_obj_add_event_cb(settings_, OnSettings, LV_EVENT_CLICKED, nullptr);
     power_ = widgets::MakeIconButton(buttons, widgets::IconAction::kPower, widgets::ButtonVariant::kTonal, "Turn off");
     lv_obj_add_event_cb(power_, OnPower, LV_EVENT_CLICKED, nullptr);
-    for (lv_obj_t *button : {wifi_, sound_, settings_, power_}) {
-        lv_obj_add_event_cb(button, OnDefocused, LV_EVENT_DEFOCUSED, this);
-    }
     lv_obj_align(foot_, LV_ALIGN_BOTTOM_LEFT, dt::kSpacingEdge, -kFootBottom);
     lv_obj_update_layout(page_);
 }
@@ -550,25 +543,20 @@ void Home::BuildStandby()
     }
 }
 
-// The page's one stop: over its control when it has one, so the ring is the control's and the first press only shows it; else an
-// unseen stop over the page's facts, which draws no ring — OK there presses nothing and the page dots say where the person is — and
-// whose first UP or DOWN turns the page at once (DESIGN → Layout → Paging; the person, 2026-11-26).
+// The page's one stop stands over its control, so the ring is the control's and the first press only shows it. A page with nothing to
+// press has no stop: the dots say where the person is, and the walk is theirs and the foot's (the person, 2026-11-27; DESIGN → Layout
+// → Paging). Hidden under the focus, the stop hands it to the dots, or with the overview alone to the foot's first icon.
 void Home::PlaceStop(lv_obj_t *over)
 {
-    lv_obj_set_style_outline_opa(stop_, over != nullptr ? LV_OPA_COVER : LV_OPA_TRANSP, LV_STATE_FOCUS_KEY);
-    router::SetFirstPressActs(stop_, over == nullptr);
-    lv_obj_update_layout(page_);
-    if (over != nullptr) {
-        lv_area_t a;
-        lv_obj_get_coords(over, &a);
-        lv_obj_set_pos(stop_, a.x1, a.y1);
-        lv_obj_set_size(stop_, lv_area_get_width(&a), lv_area_get_height(&a));
-    } else {
-        // The facts' block: from a line over the first, `spacing.edge` in from each side, to `spacing.md` over the page dots.
-        const int32_t top = kChipTop - dt::kSpacingXl - dt::kSpacingSm;
-        lv_obj_set_pos(stop_, dt::kSpacingEdge, top);
-        lv_obj_set_size(stop_, dt::kSpacingContent, kDotsTop - dt::kSpacingMd - top);
+    router::SetHiddenHandingFocus(stop_, over == nullptr, Pages() >= 2 ? dots_stop_ : wifi_);
+    if (over == nullptr) {
+        return;
     }
+    lv_obj_update_layout(page_);
+    lv_area_t a;
+    lv_obj_get_coords(over, &a);
+    lv_obj_set_pos(stop_, a.x1, a.y1);
+    lv_obj_set_size(stop_, lv_area_get_width(&a), lv_area_get_height(&a));
 }
 
 // The page dots, made again with every page and every record, never flipped in place: a pill's width follows its state, and a state changed
@@ -583,8 +571,18 @@ void Home::UpdateDots()
     dots_count_ = pages;
     lv_obj_set_ignore_layout(dots_, true);
     lv_obj_update_layout(page_);
-    lv_obj_set_pos(dots_, (kGlassW - lv_obj_get_width(dots_)) / 2, kDotsTop);
+    const int32_t dots_x = (kGlassW - lv_obj_get_width(dots_)) / 2;
+    lv_obj_set_pos(dots_, dots_x, kDotsTop);
     lv_obj_set_hidden(dots_, pages < 2);  // a lone dot says nothing
+    // Their stop: the dots' own box, so the ring stands `spacing.focus-offset` off them all round (the person, 2026-11-27: "the focus
+    // offset should be even all around the dots"); closed, it is `spacing.sm` clear of the foot's icons.
+    if (dots_stop_ != nullptr) {
+        lv_obj_set_pos(dots_stop_, dots_x, kDotsTop);
+        lv_obj_set_size(dots_stop_, lv_obj_get_width(dots_), dt::kSpacingPageDot);
+        // Hidden, the walk skips it; hidden under the focus, open or not, it hands the focus to the page's stop, or with none to the
+        // foot's Wi-Fi icon.
+        router::SetHiddenHandingFocus(dots_stop_, pages < 2, control_ != nullptr ? stop_ : wifi_);
+    }
 }
 
 void Home::UpdateLink()
@@ -682,7 +680,9 @@ void Home::Refresh(bool turned)
     clock_.Update();
     // A control rings as it appears: a page turned to, a request arriving. The key is which control, so the same one on the next record does not ring again.
     const uint32_t key = control_ == nullptr ? 0 : standby_ ? 0x30000u : (current_id_ == 0 ? 0x10000u : 0x20000u + current_id_);
-    if (key != 0 && key != control_key_ && active_ && !covered_) {
+    // Not while the dots are open: the person is turning pages, and the ring stays on the dots until OK closes them.
+    const bool dots_open = lv_group_get_editing(group_) && lv_group_get_focused(group_) == dots_stop_;
+    if (key != 0 && key != control_key_ && active_ && !covered_ && !dots_open) {
         // A finger that turned the page shows no ring (DESIGN → Focus and input: the ring is the buttons'); a page the keys turned, or a
         // request arriving by itself, rings its control as it appears.
         lv_indev_t *indev = lv_indev_active();
@@ -708,38 +708,63 @@ void Home::TurnTo(int page)
     Refresh(true);
 }
 
-// The walk's step onto a guard: a page turn from the stop, or on to the foot, or back from it. `dir` is -1 for the guard before the stop
-// (UP), +1 for the one after it (DOWN).
-void Home::WalkTo(int dir)
-{
-    const bool from_foot = last_defocused_ == wifi_ || last_defocused_ == sound_ || last_defocused_ == settings_ || last_defocused_ == power_;
-    if (from_foot) {
-        // Up from the first icon reaches the guard after the stop: the last page; down from the last icon, the guard before it: the first.
-        router::Focus(stop_);
-        TurnTo(dir > 0 ? Pages() - 1 : 0);
-        return;
-    }
-    const int next = current_ + dir;
-    if (next < 0) {
-        router::Focus(power_);
-    } else if (next >= Pages()) {
-        router::Focus(wifi_);
-    } else {
-        router::Focus(stop_);  // first: a control that appears on the page turned to is then ringed (Refresh), whatever the input
-        TurnTo(next);
-    }
-}
-
-void Home::OnGuard(lv_event_t *e)
+// The page dots work as the range slider does: OK opens them, UP and DOWN turn the pages, OK closes them, holding OK turns back to
+// the page they opened on (the person, 2026-11-27; DESIGN → Focus and input). Only the keys reach them: the stop takes no tap.
+void Home::OnDotsClicked(lv_event_t *e)
 {
     Home *home = static_cast<Home *>(lv_event_get_user_data(e));
-    home->WalkTo(lv_event_get_target_obj(e) == home->guard_prev_ ? -1 : 1);
+    const bool open = !lv_group_get_editing(home->group_);
+    lv_group_set_editing(home->group_, open);
+    if (open) {
+        home->dots_opened_id_ = home->current_id_;
+    }
 }
 
-// Which stop the walk left last, so a guard knows whether the step onto it came from the page's stop or round from the foot.
-void Home::OnDefocused(lv_event_t *e)
+// Open, DOWN turns to the next page and UP to the one before, wrapping round: past the last page is the overview, before it the last
+// (the person, 2026-11-27: "on the last dot it should wrap to the first").
+void Home::OnDotsKey(lv_event_t *e)
 {
-    static_cast<Home *>(lv_event_get_user_data(e))->last_defocused_ = lv_event_get_target_obj(e);
+    Home *home = static_cast<Home *>(lv_event_get_user_data(e));
+    const uint32_t key = lv_event_get_key(e);
+    if (key != LV_KEY_DOWN && key != LV_KEY_UP) {
+        return;
+    }
+    home->TurnBy(key == LV_KEY_DOWN ? 1 : -1);
+}
+
+// One page on or back, wrapping round; with the overview alone there is no other page, and `sound.at-end` says so.
+void Home::TurnBy(int step)
+{
+    const int pages = Pages();
+    if (pages < 2) {
+        lvgl_display::PlayCue(lvgl_display::Cue::kAtEnd);
+        return;
+    }
+    TurnTo((current_ + step + pages) % pages);
+}
+
+// Holding OK while the dots are open: back to the page they opened on (router::Escape's first link), found by its agent, since an
+// agent leaving moves the pages after it; with that agent gone there is no page to go back to, and the page stays.
+void Home::OnDotsCancel(lv_event_t *e)
+{
+    Home *home = static_cast<Home *>(lv_event_get_user_data(e));
+    const uint16_t id = home->dots_opened_id_;
+    if (id == home->current_id_) {
+        return;
+    }
+    for (int page = 0; page < home->Pages(); ++page) {
+        if ((page == 0 ? 0 : home->pages_[static_cast<size_t>(page) - 1]) == id) {
+            home->TurnTo(page);
+            return;
+        }
+    }
+}
+
+// The focus leaving the dots — a tap elsewhere, the dots hidden under it — closes them, so the open ring never stays behind.
+void Home::OnDotsDefocused(lv_event_t *e)
+{
+    Home *home = static_cast<Home *>(lv_event_get_user_data(e));
+    lv_group_set_editing(home->group_, false);
 }
 
 // OK on the page's stop presses its control, as a tap on it does; a page with none ticks and nothing more.
@@ -751,16 +776,10 @@ void Home::OnStopClicked(lv_event_t *e)
     }
 }
 
-// A swipe left turns to the next page, right to the one before; at either end nothing wraps, and `sound.at-end` says there is no page.
+// A swipe left turns to the next page, right to the one before, wrapping round as the dots do.
 void Home::OnSwipe(int32_t dir, void *user)
 {
-    Home *home = static_cast<Home *>(user);
-    const int next = home->current_ + (dir > 0 ? 1 : -1);
-    if (next < 0 || next >= home->Pages()) {
-        lvgl_display::PlayCue(lvgl_display::Cue::kAtEnd);
-        return;
-    }
-    home->TurnTo(next);
+    static_cast<Home *>(user)->TurnBy(dir > 0 ? 1 : -1);
 }
 
 void Home::OnOpenWaiting(lv_event_t *)
@@ -961,6 +980,7 @@ Probe Home::Look() const
     p.stop = stop_;
     p.chip = chip_;
     p.review = review_;
+    p.dots_stop = dots_stop_;
     p.wifi = wifi_;
     p.sound = sound_;
     p.settings = settings_;

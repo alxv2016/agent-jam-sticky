@@ -1153,12 +1153,16 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   first row never shows in what is left. A list's band is cut to the page's last row and the focus ring's reach under it.
 - **Focus wraps across pages** — DOWN on the last row of the last page goes to the first row of the first page, a page
   turn like any other.
-- **The agent deck's carousel is a paged strip of pages, and UP and DOWN turn them** — the overview, then a page per agent. UP and DOWN
-  walk the page's one stop and the foot's four icons — Wi-Fi, sound, Settings and Power — in one wrapping order: DOWN on a page turns to the next page and keeps the stop. On the last page it reaches the foot, and from the foot it comes back to the first or the last page. A sideways swipe turns one page, and at either end nothing wraps (the buttons wrap). The stop stands over the page's control when it has one — the overview's count, Review — and rings as it appears, so one press of OK opens what waits. Else it is an unseen stop that draws no ring. OK there presses nothing, and the first UP or DOWN turns the page at once (Focus and input → the first press's exception).
+- **The agent deck's carousel is a paged strip of pages, and its page dots, opened with OK, turn them** — the overview, then a page per agent. UP
+  and DOWN walk the page's one stop, the page dots and the foot's four icons — Wi-Fi, sound, Settings and Power — in one wrapping order,
+  never turning a page, so the foot is one or two presses from any page (the person, 2026-11-27: "the up and down key should focus the
+  pagination dots then the button icons"). The dots work as a range slider does (the person,
+  2026-11-27): OK opens them, UP and DOWN then turn the pages, wrapping round at either end with the tick alone, as a circular roller does, OK closes them, and holding OK turns back to
+  the page they opened on (Focus and input). A sideways swipe turns one page and wraps round as the dots do (the person, 2026-11-27). The stop stands over the page's control when it has one — the overview's count, Review — and rings as it appears, so one press of OK opens what waits. A page with nothing to press has no stop, and the walk is the dots' and the foot's (the person, 2026-11-27).
 - **A page with nothing to focus is still a stop** — a page of facts takes UP and DOWN as a page of rows does, one press
   a page, and the ring round it shows where the person is. Focus wraps over it like any other stop. The agent deck's
-  carousel is the exception: its pages turn on UP and DOWN and the page dots say where the person is, so a carousel page
-  with nothing on it to press draws no ring (the person, 2026-11-26).
+  carousel is the exception: its page dots say where the person is and turn the pages, so a carousel page with nothing on it
+  to press is no stop at all (the person, 2026-11-27).
 
 ## Elevation & Depth
 
@@ -1446,8 +1450,8 @@ serves, reached and used by the keys and by touch.
   own escape, which the router runs when nothing is open.
 - **Swipe page** — a container that turns a page when the finger sweeps along its axis: sideways for the agent deck's carousel, up or
   down for a band of whole items that pages itself (a long question's). No fill, no edge, no stop and no hit area of its own. One
-  swipe turns one page on the lift, by its distance or a flick at its end, and nothing follows the finger; past either end nothing
-  wraps and `sound.at-end` sounds. A drag across its axis chains to the page behind. The keys turn its pages their own way (Layout →
+  swipe turns one page on the lift, by its distance or a flick at its end, and nothing follows the finger. Past either end the
+  carousel wraps round, as its dots do; a band that pages itself stops, and `sound.at-end` sounds. A drag across its axis chains to the page behind. The keys turn its pages their own way (Layout →
   Paging); the container turns nothing by itself.
 - **Dialog** — a decision the person must make now, with one action button and Cancel. A destructive action is
   one verb under a title that names what it destroys ("Delete", under "Delete this note?"), and its dialog opens with
@@ -1534,7 +1538,8 @@ serves, reached and used by the keys and by touch.
   Its end moves the same distance every step, so 100 % ends short of the track's end, as the deck's does. A step bar
   has up to five steps `spacing.step-gap` apart: done black, running part-filled, failed a hollow outline and said so in
   words. Page dots are a hollow `spacing.page-dot` circle, the current page a black pill `spacing.page-pill` wide,
-  `spacing.sm` apart. Each is an indicator beside its words, never a control: the deck's dots are no tap target either.
+  `spacing.sm` apart. Each is an indicator beside its words and never a tap target. The agent deck's home page dots are also a
+  stop for the keys, which OK opens for UP and DOWN to turn the pages (Layout → Paging; the person, 2026-11-27).
   Each steps, never glides.
 - **Radio row, choice card** — a card on the light dither, `rounded.lg`, its words `spacing.card-inset` in, with a
   `spacing.mark` ring (one choice) or box (many) at the right. A radio row is at least `spacing.list-row-height` high, its `label`
@@ -1605,9 +1610,10 @@ serves, reached and used by the keys and by touch.
   track: the track's `spacing.sm` is the ring's reach, so its outer edge is the track's. A focused, chosen control shows
   both: its chosen mark and the ring round it. Focus stops sit `spacing.md` apart or more, and a container that holds one
   lets its ring out; the footer's 16 px over and under its buttons keep it off the glass's edge.
-- **Open for editing** — a control that takes UP and DOWN as its own, a range slider, a roller or a text view open for reading,
-  draws its ring at `spacing.stroke.edit`, 6 px, still `spacing.focus-offset` outside it: the weight says the buttons
-  now change the value or turn the page. The look says it, not words: the heavier ring, and a roller's
+- **Open for editing** — a control that takes UP and DOWN as its own, a range slider, a roller, a text view open for reading or the
+  agent deck's home dots, draws its ring at `spacing.stroke.edit`, 6 px, still `spacing.focus-offset` outside it. The weight says
+  the buttons now change the value or turn the page. The home dots' ring is the slider's, as the person asked, and stands
+  6 px clear of the foot's icons `[HOST]`. The look says it, not words: the heavier ring, and a roller's
   inverted middle row; its footer shows Cancel.
 - **Chosen** — inverted: `surface-chosen` with `text-on-fill` on a segment's item and a home row. A select sheet's option
   is chosen by `band`, the light dither, under its words in `label` and its check (the person, 2026-11-26); a roller's open
@@ -1647,16 +1653,16 @@ serves, reached and used by the keys and by touch.
 ### Buttons and touch
 
 - **UP and DOWN move focus, OK acts** — on every screen, including the overlays; anything touchable is reachable this
-  way. The one exception is a control OK has opened for editing — a range slider, a roller, a text view being read: UP and DOWN
+  way. The one exception is a control OK has opened for editing — a range slider, a roller, a text view being read, the agent deck's home dots: UP and DOWN
   are its own until OK closes it, keeping the change; the open look says so. Holding OK closes it instead and
-  puts back what it had when OK opened it: the slider's value, the roller's value, the text view's page. The Cancel a roller's
+  puts back what it had when OK opened it: the slider's value, the roller's value, the text view's page, the home's page. The Cancel a roller's
   footer shows while it is open is a touch stop only.
 - **A page of facts is one stop** — UP and DOWN leaving it turn the page, OK on it ticks (Components → The kit → List view).
 - **The AI button records** — a hold records and its release saves; a press-to-start, press-to-stop way, the hold's
   length, and how a hold is told from OK, a wake and power-off are open (DESIGN → Open items).
 - **The first button press shows the focus ring and moves nothing**; the next moves it, and focus wraps at the ends of
   a list. With no ring on the glass — a screen just opened, a sheet or a dialog opened by touch, or after a touch — the first UP, DOWN or OK rings the focused control and moves and presses nothing. Only the next acts. So the first OK never presses what the person cannot see is chosen. The press still ticks. When the focused control is off the
-  glass, the first press rings the first control in view instead. A control open for editing takes its keys at once. So does a stop that presses nothing and draws no ring: the agent deck's carousel page with nothing on it to press, whose first UP or DOWN turns the page (`router::SetFirstPressActs`; Layout → Paging).
+  glass, the first press rings the first control in view instead. A control open for editing takes its keys at once.
 - **A touch shows no ring and drops the one showing** — the ring is the buttons'. The place stays: the next button press
   rings the control the finger last pressed, and walks on from there.
 - **A press acts on the lift, on the control** — a finger that slides off what it pressed, past its hit area and
@@ -1699,7 +1705,7 @@ serves, reached and used by the keys and by touch.
 - **A text input's button is hit across a 64 px square** — the button, drawn 32 px, and `spacing.md` round it, so the
   square's right, top and bottom edges are the field's; the frame's left of it is the field's own hit area.
 - **Indicators are no hit area** — page dots, a scroll indicator, a progress bar and a status block take no press; the
-  page they say is turned by the buttons or a swipe.
+  page they say is turned by the buttons or a swipe. The agent deck's home dots open on OK from the keys (Layout → Paging).
 
 ## Accessibility
 

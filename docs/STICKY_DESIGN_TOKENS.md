@@ -604,7 +604,9 @@ partial one (§2.2).
   or pads it. The list view's band is 8 px wider and taller than its rows all round, which is the ring's reach. The
   footer's 16 px over and under its buttons keep it 8 px from the glass's edge `[D]`. A control open for editing — a
   range slider, a roller, a text view being read — draws it at `spacing.stroke.edit`, 6 px. It then reaches 10 px, 14 px
-  from the glass's edge on a 24 px margin, and a name 16 px above a slider leaves 6 px of line box clear of it, and its glyphs more `[D]`. A segment's ring is round the focused item inside its track. The track's `spacing.sm` inset is the ring's
+  from the glass's edge on a 24 px margin, and a name 16 px above a slider leaves 6 px of line box clear of it, and its glyphs more `[D]`.
+  The agent deck's home dots draw the slider's ring open (`ui::RingEditing`, no inset): it reaches 10 px, 6 px clear of the
+  foot's icons `[HOST]`. A segment's ring is round the focused item inside its track. The track's `spacing.sm` inset is the ring's
   reach (4 + 4), so the ring ends on the track's edge and a neighbour's gap, 8 px, holds it. The track's `rounded.xl` 16
   is concentric with the item's `rounded.md` 8 and the ring `[D]`. A chosen control keeps the black ring, with 4 px of white between.
 - **The screen audit holds every ring whole and alone** — `tests/host/screen_audit_lvgl_test.cpp` focuses each stop of

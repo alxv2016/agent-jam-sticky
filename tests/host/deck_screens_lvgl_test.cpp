@@ -1,7 +1,7 @@
 // Host test of the agent deck's screens on LVGL's real layout, router, widgets and fonts, on the computer with no board (components/agent_deck):
 // the startup screen and its 2 s hold; the carousel's overview and agent pages against the approved positions — the chip, the mascot, the
-// figures, the bars, the page dots and the foot — and the mascot in front of every element; the walk, which turns a page on UP and DOWN
-// through the guards and reaches the foot at the ends and from them; OK on a Needs you page opening its request; a sideways swipe; the
+// figures, the bars, the page dots and the foot — and the mascot in front of every element; the walk, from the page's stop to the
+// page dots to the foot, and the dots, which OK opens for UP and DOWN to turn the pages; OK on a Needs you page opening its request; a sideways swipe; the
 // needs-you list; a request, its focus and where each answer leaves to; a question, its Send, its pages; a request closed elsewhere,
 // in place, and its timed leave; each route's factory as its screen's header declares it, the closed page and the clock built by
 // themselves, and a page's mascot voice (STICKY_AGENT_DECK §4, §5). DECK_DUMP=<dir> writes each frame as the glass reads it, for a look.
@@ -545,6 +545,22 @@ void DeckState()
 
 void Settle() { Advance(120); }
 
+// Pages turned as the keys turn them: OK opens the page dots, which the walk reaches after the page, `key` turns a page `times`, and
+// OK closes them (STICKY_AGENT_DECK §4.2). The focus is left on the dots, as the keys leave it.
+void TurnByDots(uint32_t key, int times)
+{
+    lv_obj_t *dots = home::Look().dots_stop;
+    router::Focus(dots);
+    lv_obj_send_event(dots, LV_EVENT_CLICKED, nullptr);
+    for (int i = 0; i < times; ++i) {
+        lv_obj_send_event(dots, LV_EVENT_KEY, &key);
+    }
+    lv_obj_send_event(dots, LV_EVENT_CLICKED, nullptr);
+}
+void NextPage() { TurnByDots(LV_KEY_DOWN, 1); }
+void PrevPage() { TurnByDots(LV_KEY_UP, 1); }
+void ToOverview() { TurnByDots(LV_KEY_UP, home::Look().page); }
+
 // Back to home with nothing above it.
 void Home()
 {
@@ -666,7 +682,7 @@ void TestOverviewFoot(const home::Probe &p)
     Dump("home_needs_rest");
 }
 
-// Nothing needs you: the count is a reading, the page's stop goes round its facts.
+// Nothing needs you: the count is a reading, and the page has no stop of its own — the focus waits on the page dots.
 void TestOverviewWorking()
 {
     model::CloseRequest(1001, model::CloseReason::kTimedOut);
@@ -674,14 +690,9 @@ void TestOverviewWorking()
     Settle();
     const home::Probe q = home::Look();
     Check(std::string(lv_label_get_text(lv_obj_get_child(q.chip, 0))) == "3 working", "three working: 3 working");
-    const lv_area_t stop = Area(q.stop);
-    Check(stop.x1 == dt::kSpacingEdge && lv_area_get_width(&stop) == dt::kSpacingContent && stop.y2 + 1 + dt::kSpacingMd == L::kDotsTop,
-          "a page with no control has one stop round its facts, a space over the page dots");
-    Check(Focused() == q.stop, "the focus is still on the page");
+    Check(lv_obj_has_flag(q.stop, LV_OBJ_FLAG_HIDDEN), "a page with nothing to press has no stop: the walk skips it");
+    Check(Focused() == q.dots_stop && Ringed(q.dots_stop), "its control gone, the focus goes to the page dots, the ring with it");
     Dump("home_working");
-    lv_obj_add_state(q.stop, LV_STATE_FOCUS_KEY);  // a look at the page's own ring, which a press shows
-    Dump("home_working_ringed");
-    lv_obj_remove_state(q.stop, LV_STATE_FOCUS_KEY);
     DeckState();
     Settle();
 }
@@ -733,7 +744,7 @@ void TestAgentSession()
     DeckState();
     home::Probe p = home::Look();
     // DOWN from the overview's stop turns to the first agent's page.
-    lv_group_focus_next(s_group);
+    NextPage();
     Settle();
     p = home::Look();
     Check(p.page == 1, "DOWN turns to the first agent's page");
@@ -770,7 +781,7 @@ void TestAgentSession()
 // The sub-agent: its session's line, then its tokens in quiet words — not its type, which repeats the title (the person, 2026-11-27).
 void TestAgentSubagent()
 {
-    lv_group_focus_next(s_group);
+    NextPage();
     Settle();
     const home::Probe p = home::Look();
     lv_obj_t *in = Text("in agent-deck-studio");
@@ -792,7 +803,7 @@ void TestAgentSubagent()
 // A Needs you page: Review, ringed, always in the same place.
 void TestAgentNeedsYou()
 {
-    lv_group_focus_next(s_group);
+    NextPage();
     Settle();
     const home::Probe p = home::Look();
     Check(p.page == 3 && p.review != nullptr, "web-shop's page is Needs you: Review");
@@ -801,7 +812,10 @@ void TestAgentNeedsYou()
           "Review is centred, its ring 16 px over the page dots");
     Check(r.y2 + 1 + dt::kSpacingMd + dt::kFocusRingReach == L::kDotsTop, "(16 px of white over the dots, past the ring)");
     Check(Area(p.stop).y1 == r.y1 && Area(p.stop).x1 == r.x1, "the page's stop stands over Review");
-    Check(Ringed(p.stop) && Focused() == p.stop, "Review rings as it appears");
+    Check(Focused() == p.dots_stop && !Ringed(p.stop), "turned to from the open dots, the focus stays on them: Review waits");
+    lv_group_focus_prev(s_group);
+    Settle();
+    Check(Focused() == home::Look().stop, "UP from the dots reaches the page's stop, over Review");
     Check(lv_obj_get_group(p.review) == nullptr, "Review is out of the group, so the walk is the page's");
     Dump("agent_needs_review");
     Check(Text("Needs you for 12s") != nullptr || Text("Needs you for 13s") != nullptr || Text("Needs you for 14s") != nullptr || Text("Needs you for 15s") != nullptr ||
@@ -818,48 +832,150 @@ void TestAgentPage()
 
 // --- The walk, the swipe and OK -----------------------------------------------------------------------------------------------------------
 
+// Home's walk: UP and DOWN go from the page's stop to the page dots to the foot's icons and round, never turning a page
+// (STICKY_AGENT_DECK §4.2; the person, 2026-11-27).
 void TestWalkDown()
 {
     std::printf("the walk, the swipe\n");
     DeckState();
-    // From the overview, DOWN through the three agents' pages, then the foot's four icons, then round.
+    Settle();
+    home::Probe p = home::Look();
+    Check(p.page == 0 && Focused() == p.stop, "home opens on the overview's stop");
+    router::Ring(p.stop);
+    Settle();
+    Press(LV_KEY_NEXT);
+    Settle();
+    p = home::Look();
+    Check(Focused() == p.dots_stop && p.page == 0 && Ringed(p.dots_stop), "DOWN from the page reaches the page dots and rings them, turning nothing");
+    const lv_area_t dots = Area(p.dots), stop = Area(p.dots_stop);
+    Check(stop.x1 == dots.x1 && stop.x2 == dots.x2 && stop.y1 == dots.y1 && stop.y2 == dots.y2,
+          "the dots' stop is the dots' own box: the ring stands spacing.focus-offset off them all round");
+    Check(lv_obj_get_style_outline_pad(p.dots_stop, LV_PART_MAIN) == dt::kSpacingFocusOffset, "(the ring spacing.focus-offset outside them)");
+    Check(Area(p.wifi).y1 - (stop.y2 + 1 + dt::kFocusRingReach) == dt::kSpacingSm, "its ring spacing.sm clear of the foot's icons");
+    Check(lv_obj_get_style_outline_opa(p.dots_stop, LV_PART_MAIN) == LV_OPA_COVER, "the dots draw the focus ring");
+    Dump("walk_dots_ringed");
+    {
+        const lv_area_t d = Area(p.dots_stop);
+        s_x = (d.x1 + d.x2) / 2;
+        s_y = (d.y1 + d.y2) / 2;
+        s_down = true;
+        Advance(60);
+        s_down = false;
+        Advance(200);
+    }
+    Check(home::Look().page == 0 && !lv_group_get_editing(s_group), "a tap on the dots opens nothing and turns nothing");
+}
+
+// The dots work as the range slider does: OK opens them with the thicker ring, DOWN turns to the next page and UP back, wrapping
+// round at either end (the person, 2026-11-27).
+void TestWalkDotsTurn()
+{
+    home::Probe p = home::Look();
+    router::Ring(p.dots_stop);
+    Settle();
+    Press(LV_KEY_ENTER);
+    Settle();
+    Check(lv_group_get_editing(s_group) && Focused() == p.dots_stop && home::Look().page == 0, "OK opens the dots, turning nothing");
+    Check(lv_obj_get_style_outline_width(p.dots_stop, LV_PART_MAIN) == dt::kSpacingStrokeEdit &&
+              lv_obj_get_style_outline_pad(p.dots_stop, LV_PART_MAIN) == dt::kSpacingFocusOffset,
+          "open, the ring is the slider's: spacing.stroke.edit, spacing.focus-offset outside the dots");
+    Check(L::kFootTop - (Area(p.dots_stop).y2 + 1 + dt::kSpacingFocusOffset + dt::kSpacingStrokeEdit) == 6, "(the open ring 6 px clear of the foot's icons)");
+    Dump("walk_dots_open");
     std::vector<int> pages;
     int empty_pages = 0, empty_unringed = 0, control_pages = 0, control_ringed = 0;
     for (int i = 0; i < 3; ++i) {
-        lv_group_focus_next(s_group);
+        Press(LV_KEY_DOWN);
         Settle();
-        pages.push_back(home::Look().page);
-        Check(Focused() == home::Look().stop, "after each DOWN the focus is on the page's stop");
-        lv_obj_t *stop = home::Look().stop;
-        const bool had_key = lv_obj_has_state(stop, LV_STATE_FOCUS_KEY);
-        lv_obj_add_state(stop, LV_STATE_FOCUS_KEY);
-        const lv_opa_t ring = lv_obj_get_style_outline_opa(stop, LV_PART_MAIN);
-        if (!had_key) {
-            lv_obj_remove_state(stop, LV_STATE_FOCUS_KEY);
+        p = home::Look();
+        pages.push_back(p.page);
+        if (i == 0) {
+            Dump("walk_dots_open_turned");
         }
-        if (home::Look().review == nullptr) {
+        const bool hidden = lv_obj_has_flag(p.stop, LV_OBJ_FLAG_HIDDEN);
+        if (p.review == nullptr) {
             ++empty_pages;
-            empty_unringed += ring == LV_OPA_TRANSP ? 1 : 0;
+            empty_unringed += hidden ? 1 : 0;
         } else {
             ++control_pages;
-            control_ringed += ring == LV_OPA_COVER ? 1 : 0;
+            control_ringed += !hidden && lv_obj_get_style_outline_opa(p.stop, LV_PART_MAIN) == LV_OPA_COVER ? 1 : 0;
         }
     }
-    Check(pages == std::vector<int>({1, 2, 3}), "DOWN turns one page a press");
+    Check(pages == std::vector<int>({1, 2, 3}) && Focused() == p.dots_stop && lv_group_get_editing(s_group),
+          "open, DOWN turns one page a press, the dots still open");
+    Check(!Ringed(p.stop), "a page with Review turned to from the open dots does not take the ring");
+    Check(empty_pages > 0 && empty_unringed == empty_pages && control_pages > 0 && control_ringed == control_pages,
+          "a page with nothing to press has no stop; a page's control keeps its stop and ring");
+    s_cues = 0;
+    Press(LV_KEY_DOWN);
+    Settle();
+    Check(home::Look().page == 0 && s_at_ends == 0 && lv_group_get_editing(s_group), "past the last page DOWN wraps to the overview");
+    Press(LV_KEY_UP);
+    Settle();
+    Check(home::Look().page == 3, "and UP from the overview wraps to the last page");
+    Press(LV_KEY_UP);
+    Settle();
+    Check(home::Look().page == 2, "UP turns back");
     {
         lv_obj_t *swipe = lv_obj_get_parent(home::Look().stop);
-        Check(lv_obj_get_scroll_x(swipe) == 0 && lv_obj_get_scroll_y(swipe) == 0, "the swipe page never scrolls under UP and DOWN: a page turns, nothing slides");
+        Check(lv_obj_get_scroll_x(swipe) == 0 && lv_obj_get_scroll_y(swipe) == 0, "the swipe page never scrolls under the keys: a page turns, nothing slides");
     }
-    Check(empty_pages > 0 && empty_unringed == empty_pages && control_pages > 0 && control_ringed == control_pages,
-          "a page with nothing to press draws no ring (UP and DOWN turn it, the dots say where the person is); a page's control keeps its ring");
+}
+
+// OK closes the open dots where they are; holding OK turns back to the page they opened on, found by its agent; the dots hidden
+// while open close and hand the focus to the page's stop.
+void TestWalkDotsClose()
+{
+    Press(LV_KEY_ENTER);
+    Settle();
+    Check(!lv_group_get_editing(s_group) && Focused() == home::Look().dots_stop && home::Look().page == 2, "OK closes the dots on the page they turned to");
+    Press(LV_KEY_ENTER);
+    Press(LV_KEY_DOWN);
+    Settle();
+    Check(home::Look().page == 3 && lv_group_get_editing(s_group), "(opened again on page 2, turned to 3)");
+    router::Escape();
+    Settle();
+    Check(home::Look().page == 2 && !lv_group_get_editing(s_group) && Focused() == home::Look().dots_stop,
+          "holding OK closes the dots and turns back to the page they opened on");
+    // A page before the opened one gone while open: holding OK finds web-shop's page by its agent, not by where it stood.
+    model::SetAgent(Agent(4, 0, "docs-site", model::AgentState::kWorking, 40, "Read: README.md", 20, 30000));
+    Settle();
+    TurnByDots(LV_KEY_DOWN, 1);
+    Check(home::Look().page == 3 && home::Look().review != nullptr, "(on web-shop's page, a page after it)");
+    Press(LV_KEY_ENTER);
+    Press(LV_KEY_UP);
+    Press(LV_KEY_UP);
+    model::RemoveAgent(2);
+    Settle();
+    router::Escape();
+    Settle();
+    Check(home::Look().page == 2 && home::Look().review != nullptr, "holding OK turns back to web-shop's page after a page before it left");
+    // The dots hidden while open: the agents gone but one page, the focus handed to the page's stop and the dots closed.
+    lv_obj_send_event(home::Look().dots_stop, LV_EVENT_CLICKED, nullptr);
+    model::RemoveAgent(1);
+    model::RemoveAgent(2);
+    model::RemoveAgent(3);
+    model::RemoveAgent(4);
+    Settle();
+    {
+        const home::Probe one = home::Look();
+        Check(one.pages == 1 && lv_obj_has_flag(one.stop, LV_OBJ_FLAG_HIDDEN) && Focused() == one.wifi && !lv_group_get_editing(s_group),
+              "the dots hidden under the focus, open, close; the overview alone has nothing to press, so the foot's Wi-Fi takes it");
+        const int at_ends = s_at_ends;
+        Swipe(400, 300, 80, 300);
+        Check(home::Look().page == 0 && s_at_ends == at_ends + 1, "with the overview alone a swipe turns nothing, and the at-end cue says so");
+    }
+    DeckState();
+    Settle();
 }
 
 void TestWalkFoot()
 {
-    lv_group_focus_next(s_group);
+    // On the last page, from the dots: DOWN to the foot, its four icons, round to the page's stop, never a page turned.
+    TurnByDots(LV_KEY_DOWN, 3);
     Settle();
-    home::Probe p = home::Look();
-    Check(Focused() == p.wifi && p.page == 3, "DOWN on the last page reaches the foot: Wi-Fi first");
+    Check(home::Look().page == 3 && Focused() == home::Look().dots_stop, "on the last page, on the dots");
+    lv_group_focus_next(s_group);
+    Check(Focused() == home::Look().wifi, "DOWN from the dots reaches the foot: Wi-Fi first");
     lv_group_focus_next(s_group);
     Check(Focused() == home::Look().sound, "then the sound toggle");
     lv_group_focus_next(s_group);
@@ -868,11 +984,11 @@ void TestWalkFoot()
     Check(Focused() == home::Look().power, "then Power, last");
     lv_group_focus_next(s_group);
     Settle();
-    p = home::Look();
-    Check(Focused() == p.stop && p.page == 0, "DOWN from Power wraps to the overview");
+    home::Probe p = home::Look();
+    Check(Focused() == p.stop && p.page == 3, "DOWN from Power wraps to the page's stop, the page where it was");
     lv_group_focus_prev(s_group);
     Settle();
-    Check(Focused() == home::Look().power, "UP from the overview reaches Power");
+    Check(Focused() == home::Look().power && home::Look().page == 3, "UP from the page's stop reaches Power");
     lv_group_focus_prev(s_group);
     Check(Focused() == home::Look().settings, "UP from Power is Settings");
     lv_group_focus_prev(s_group);
@@ -880,26 +996,37 @@ void TestWalkFoot()
     lv_group_focus_prev(s_group);
     Settle();
     p = home::Look();
-    Check(Focused() == p.stop && p.page == 3, "UP from Wi-Fi comes back to the last page");
+    Check(Focused() == p.dots_stop && p.page == 3, "UP from Wi-Fi comes back to the dots");
     lv_group_focus_prev(s_group);
     Settle();
-    Check(home::Look().page == 2 && Focused() == home::Look().stop, "and UP turns one page back");
+    Check(home::Look().page == 3 && Focused() == home::Look().stop, "and UP to the page's stop: UP never turns a page");
+    // A page with nothing to press has no stop: from Power, DOWN reaches the dots at once, and UP from the dots reaches Power.
+    TurnByDots(LV_KEY_UP, 1);
+    Settle();
+    Check(home::Look().page == 2 && home::Look().review == nullptr && Focused() == home::Look().dots_stop, "(on a page with nothing to press, on the dots)");
+    lv_group_focus_prev(s_group);
+    Check(Focused() == home::Look().power, "UP from the dots reaches Power, past no unseen stop");
+    lv_group_focus_next(s_group);
+    Check(Focused() == home::Look().dots_stop, "DOWN from Power wraps to the dots at once");
+    TurnByDots(LV_KEY_DOWN, 1);
+    Settle();
 }
 
-// A swipe left turns forward, right back; at an end nothing wraps and the at-end cue says so.
+// A swipe left turns forward, right back, wrapping round as the dots do.
 void TestWalkSwipe()
 {
-    while (home::Look().page > 0) {
-        lv_group_focus_prev(s_group);
-        Settle();
-    }
+    ToOverview();
+    Settle();
     s_cues = 0;
     Swipe(400, 300, 80, 300);
     Check(home::Look().page == 1, "a swipe left turns to the next page");
     Swipe(80, 300, 400, 300);
     Check(home::Look().page == 0, "a swipe right turns back");
+    const int at_ends = s_at_ends;
     Swipe(80, 300, 400, 300);
-    Check(home::Look().page == 0 && s_cues >= 1, "past the first page nothing wraps, and the at-end cue sounds");
+    Check(home::Look().page == 3 && s_at_ends == at_ends, "a swipe right on the overview wraps to the last page");
+    Swipe(400, 300, 80, 300);
+    Check(home::Look().page == 0, "and a swipe left on the last page wraps to the overview");
     Swipe(300, 600, 300, 300);
     Check(home::Look().page == 0, "a vertical drag turns nothing");
     {
@@ -934,6 +1061,8 @@ void TestWalkIcons()
 void TestWalk()
 {
     TestWalkDown();
+    TestWalkDotsTurn();
+    TestWalkDotsClose();
     TestWalkFoot();
     TestWalkSwipe();
     TestWalkIcons();
@@ -3000,7 +3129,7 @@ void TestSteppedSession()
     model::SetAgent(Agent(1, 0, kLongName, model::AgentState::kWorking, 252, kLongDoing, 63, 126000));
     Home();
     Settle();
-    lv_group_focus_next(s_group);
+    NextPage();
     Settle();
     home::Probe p = home::Look();
     Check(p.page == 1, "DOWN turns to the long-named session's page");
@@ -3049,7 +3178,7 @@ void TestSteppedSubagentAndList()
     model::SetAgent(Agent(1, 0, kLongName, model::AgentState::kWorking, 252, "Bash: npm test", 63, 126000));
     model::SetAgent(Agent(2, 1, "Explore", model::AgentState::kWorking, 31, "Grep: kSafeSquare", -1, 18400));
     Settle();
-    lv_group_focus_next(s_group);
+    NextPage();
     Settle();
     lv_obj_t *in = Line(std::string("in ") + kLongName);
     Check(home::Look().page == 2 && in != nullptr && widgets::ProbeMarquee(in).stepping, "a sub-agent's \"in <session>\" steps when the session's name is long");
@@ -3151,7 +3280,7 @@ void TestSteppedReadingsStop()
     model::SetAgent(Agent(3, 0, "web-shop", model::AgentState::kWorking, 12, "Bash: npm run deploy", 33, 66000));
     Home();
     Settle();
-    lv_group_focus_next(s_group);
+    NextPage();
     Settle();
     Check(home::Look().page == 1 && Line(kLongName) != nullptr && Line(kLongDoing) != nullptr, "DOWN turns to the long-named session's page");
     Check(ControlOf(Line(kLongName)) == nullptr && ControlOf(Line(kLongDoing)) == nullptr, "its name and doing line are readings, in no control");
@@ -3181,15 +3310,15 @@ void TestSteppedReadingsBegin()
     model::SetAgent(Agent(3, 0, "web-shop", model::AgentState::kWorking, 12, "Bash: npm run deploy", 33, 66000));
     Home();
     Settle();
-    lv_group_focus_next(s_group);
+    NextPage();
     Settle();
     Advance(std::max(UntilStanding(kLongName), UntilStanding(kLongDoing)));
     Check(Standing(kLongName) && Standing(kLongDoing), "the long-named session's page stands at rest");
     // A carousel page turned: to the next page and back.
-    lv_group_focus_next(s_group);
+    NextPage();
     Settle();
     Check(home::Look().page == 2, "DOWN turns to the next page");
-    lv_group_focus_prev(s_group);
+    PrevPage();
     Settle();
     Check(home::Look().page == 1 && Begun(kLongName) && Begun(kLongDoing) && HoldsTwice(kLongName) && HoldsTwice(kLongDoing),
           "turned back to, the page's name and doing line begin again at rest, holding their words twice");
@@ -3229,7 +3358,7 @@ void DumpSteppedLines()
                           "Bash: cd web-shop && npm run build && npm run deploy -- --prod", 63, 126000));
     Home();
     Settle();
-    lv_group_focus_next(s_group);
+    NextPage();
     Settle();
     const std::string name = "agent-deck-studio-design-system", doing = "Bash: cd web-shop && npm run build && npm run deploy -- --prod";
     FILE *holds = std::fopen((std::string(dir) + "/mq_session_frames.txt").c_str(), "w");

@@ -28,6 +28,7 @@ struct Probe {
     lv_obj_t *power = nullptr;
     lv_obj_t *link = nullptr;
     lv_obj_t *dots = nullptr;
+    lv_obj_t *dots_stop = nullptr;  // the page dots' stop in the walk: OK opens them, UP and DOWN turn the pages, OK closes them
     lv_obj_t *clock = nullptr;
     lv_obj_t *mascot = nullptr;
 };
