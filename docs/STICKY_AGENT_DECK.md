@@ -17,17 +17,19 @@ How the agent deck's screens are built on the Sticky. It covers the model and th
 | 9 | [Open items](#9-open-items) | What the person or the next stage settles |
 | 10 | [The link](#10-the-link) | The bridge's records in and the answers out on the cable: the line, the protocol, the role, the lost link, the mock |
 | 11 | [The battery, the settings kept and the clock](#11-the-battery-the-settings-kept-and-the-clock) | The gauge read, the settings in NVS, the RTC in UTC and the time zone, setting the time |
+| 12 | [Wi-Fi](#12-wi-fi) | Joining the Mac's network from the deck on the cable, the network kept and rejoined, the joined page's facts, SNTP, the constants |
 
 ---
 
 ## 1. The shape
 
-**The deck is one feature, `components/agent_deck`, that claims home and registers six routes; every screen reads one model, and the link to the bridge writes it (§10), the mock day only from the console.**
+**The deck is one feature, `components/agent_deck`, that claims home and registers six routes; every screen reads one model, and the link to the bridge writes it (§10), the radio its Wi-Fi record (§12), the mock day only from the console.**
 
 ```mermaid
 flowchart LR
   L[deck_link: the bridge on the cable] -->|SetAgent, OpenRequest…| D[deck_model]
   M[deck_mock: the day, from the console] -.->|the same calls| D
+  F[deck_wifi: the radio, the bridge's Wi-Fi records] -->|SetWifi| D
   D -->|observers| H[home: splash, carousel]
   D -->|observers| W[deck.waiting]
   D -->|observers| R[deck.request, deck.question]
@@ -38,7 +40,8 @@ flowchart LR
 
 | File | Holds |
 | --- | --- |
-| `agent_deck.cpp` | `Install()`: claims home (`app_hooks::ClaimHome`), registers the routes and the deck's sounds in a `kBoardUp` step, and starts the link in a `kReady` step: the queue off the cable's reader task and its drain on LVGL's (§10.1) |
+| `agent_deck.cpp` | `Install()`: claims home (`app_hooks::ClaimHome`), registers the routes and the deck's sounds in a `kBoardUp` step, and starts the link and the radio in `kReady` steps: the queue off the cable's reader task and its drain on LVGL's (§10.1), then Wi-Fi (§12) |
+| `deck_wifi.h`, `.cpp` | The Wi-Fi page on the real radio: the page's asks, the bridge's Wi-Fi records and `components/wifi_station`, the network kept and rejoined, SNTP (§12) |
 | `deck_store.h`, `.cpp` | The settings kept in NVS and the time zone's TZ (§11) |
 | `deck_link.h`, `.cpp` | The link to the bridge: the line's framing and CRC, the hello, each record into the model, the answers out and their resends, the lost link (§10) |
 | `deck_model.h`, `.cpp` | The records, the queue, the observers, the settings, the battery, the Wi-Fi record and its asks, the standby page's state |
@@ -154,19 +157,21 @@ When the question and its cards run past the room they turn by page together, wh
 
 ### 4.8 The Wi-Fi page
 
-**`Wi-Fi` in `title` and one of six stages, drawn from the model's Wi-Fi record; every button asks the link (`model::AskWifi`) and the page changes when the link's answer is written (`SetWifi`).** The foot's Wi-Fi icon and the settings' network row open it (`deck.wifi`). A change of stage builds the page again, and the control the stage offers rings as it appears.
+**`Wi-Fi` in `title` and one of the record's eight stages, or `Wi-Fi off` while the settings' switch is off, drawn from the model's Wi-Fi record; every button asks the radio (`model::AskWifi`, §12) and the page changes when the answer is written (`SetWifi`).** The foot's Wi-Fi icon and the settings' network row open it (`deck.wifi`). A change of stage, of the switch, of the link or of the cable builds the page again, and the control the stage offers rings as it appears. The words are the agent deck's (AGENT_DECK 4.9); the stages the real radio added — the Mac asked, a network saved, the failures, Connect without the bridge — are the person's yes on the draft `wifi3a_draft.html`, 2026-11-27, rendered by this page's code on the host; the table below holds what it showed.
 
 | Stage | Content | Buttons |
 | --- | --- | --- |
 | Joined | The network row (a control, a card on the light dither as the settings' is: OK opens the kit's destructive dialog `Forget Studio?` on Cancel; its name in `caption-strong` over `Connected` in `caption-regular`), its facts as the kit's detail rows five a page on one card, the page's stop, on the network card's edges, each label in `caption-strong` over its value in `caption`, the scroll indicator in the right margin | Back \| Disconnect in two halves; no Forget button |
-| Not connected | The stacked status — the Wi-Fi mark over `Not connected` and its line — centred across the glass and on its height | Back \| Connect (action) |
+| Not connected | The stacked status — the Wi-Fi mark over `Not connected` and its line — centred across the glass and on its height. Without the bridge on the cable, the link-off mark and the line says what to do: `Plug the deck into your Mac to connect.` with no cable (`model::CablePlugged`), `Start the bridge on your Mac to connect.` with the cable in and no bridge heard | Back \| Connect (action); without the bridge, Connect disabled and Back focused |
 | Wi-Fi off | The same, `Wi-Fi off`, `Turn Wi-Fi on in Settings to connect.` | Back; Connect disabled |
+| Saved | Laid out as Networks: `Wi-Fi` and `Saved, not connected.` in quiet words, the network as the list's card at the list's place, its bars unlit (no signal is known until it joins). OK on the card opens the joined page's Forget dialog, so the page holds two buttons (DESIGN → Components → The kit → Button; the person, 2026-11-27) | Back \| Connect (action), focused: Connect rejoins it from the deck alone |
+| Check your Mac | `Step 1 of 3`, `Check your Mac` in `title`, `Type your Mac password into its prompt.` in quiet words, wrapping, the step bar with the first step running, centred on the glass's height | Cancel, centred |
 | Networks | `Networks` and `Pick the Mac's network` in quiet words, the Mac's networks strongest first, four a page, each a card at rest, the one being joined the chosen inversion | Cancel \| Scan |
-| Joining | `Step 2 of 3`, `Joining <network>` (stepping when the name is long, §4.11), the step bar (one done, one running), centred on the glass's height | Cancel, centred |
-| Wrong password | The stacked status and the step bar with the second step failed | Cancel \| Retry |
-| Paired | The check, `Bridge paired`, the three steps done | Done, centred |
+| Joining | `Step 2 of 3`, `Joining <network>` (stepping when the name is long, §4.11), the step bar (one done, one running), centred on the glass's height; a saved network's rejoin too | Cancel, centred |
+| A step failed | The stacked status and the step bar, the failed step hollow. The Mac's step: `Network not found` — `Your Mac's network is out of reach or 5 GHz.`; `Cancelled on Mac` — `The prompt on your Mac was closed.`; `No saved password` — `Your Mac keeps no password for it.`; `No answer` — `Your Mac did not answer in time.`. The network's step: `Wrong password` — `The network refused your Mac's password.`; `Network not found`. A saved network's own join says `The network refused the saved password.` and `The saved network is out of reach or 5 GHz.`. The Wi-Fi mark for the network's failures, link-off for the Mac's; without the bridge on the cable, link-off and `Plug the deck into your Mac to retry.` or `Start the bridge on your Mac to retry.` | Cancel \| Retry, on Retry; without the bridge Retry disabled and Cancel focused — but a saved network's own join needs neither the Mac nor the cable |
+| Paired | The check, `Bridge paired`, the three steps done; only the mock reaches it until the pairing comes (§9) | Done, centred |
 
-Holding OK is the stage's Cancel or Done where it has one, else back. The step bar does not creep: nothing on the page animates. **The mock's radio and Mac** answer a tick after each ask. Connect and Scan bring four networks. A pick joins for 3 s and pairs. The first join of `Studio-Upstairs-Guest-5G` is refused (wrong password) and its Retry pairs. Done joins the picked network with the facts of the day. Cancel, Disconnect and Forget leave it. The deck starts joined to Studio.
+Holding OK is the stage's Cancel or Done where it has one, else back. The step bar does not creep: nothing on the page animates. **The mock's radio and Mac** answer a tick after each ask. Connect asks the Mac for 3 s, then brings four networks; Scan brings them at once. A pick joins for 3 s and pairs. The first join of `Studio-Upstairs-Guest-5G` is refused (wrong password) and its Retry pairs. Done joins the picked network with the facts of the day. Disconnect and Cancel leave it saved, and Connect then rejoins it for 3 s, with no pairing; Forget leaves nothing saved. The deck starts joined to Studio.
 
 ### 4.9 Standby
 
@@ -253,7 +258,7 @@ The deck's home is the root; the hardware test is `hw.home`, which the console's
 | A closed page | Leave a request open: at 48 s it times out; at 103 s request 3 is answered in the terminal |
 | The foot | DOWN past the last page: Wi-Fi, sound, Settings, Power |
 | The settings | The foot's Settings icon: DOWN past the last page to it, `key ok` twice (the first only rings) |
-| The Wi-Fi page | The foot's Wi-Fi icon, or the settings' network row. Joined at first; Disconnect, then Connect, then a network, then (3 s) Done or Retry walk every stage |
+| The Wi-Fi page | The foot's Wi-Fi icon, or the settings' network row. Joined at first; Disconnect (saved), Connect (rejoined in 3 s), then Forget on the network's card, Connect (the Mac asked for 3 s), a network, then (3 s) Done or Retry walk every stage |
 | Standby | At 158 s into the day, with 22 s to press Connect (3 s to the snapshot) before the loop's own ends it |
 | The off frame | The foot's Power icon, `key ok` twice (the first only rings): the board leaves on it. On the host, `power_leave` is stubbed and the frame is built by the screens test |
 | Stepped lines | From 3 s into the day, agent-deck-studio's page (`key down` once): its doing line is a full file path, then at 11 s a longer one, at 58 s a build command. From 110 s, `docs-site-api-reference-migration`'s page: its name over the chip and its doing line both step; from 114.6 s its row in the needs-you list does too |
@@ -292,7 +297,9 @@ The deck's home is the root; the hardware test is `hw.home`, which the console's
 | The startup screen and the carousel share one root | Home is the stack's bottom and never popped | A second root cannot replace the first; pushing the carousel over the splash draws home once for nothing |
 | Standby is home's own state, not a route | The deck's page is built in place of the carousel (AGENT_DECK 4.13); the foot and the settings stay reachable and the stack keeps its depth | A pushed route holds home and standby together and leaves through the stack |
 | The settings' rows page in a clipping band, Hardware test on page 2 | The six rows end 64 px over Back's ring and a row needs 80; the approved frame's numbers stay, and a clipped row stays in the walk where a hidden one would not | A seventh row on one page pushes Back off the glass or squeezes the rings under 16 px; hiding the other page's rows takes them out of the walk |
-| The Wi-Fi page asks the link and waits for its answer | The link answers in time, with the Wi-Fi stage; the mock answers a tick later, never from inside the click that asked, which would delete the button it came from | A page that moves its own stage shows what the link has not done |
+| The Wi-Fi page asks the radio and waits for its answer | The radio (§12) and the mock each answer on their next tick, never from inside the click that asked, which would delete the button it came from | A page that moves its own stage shows what the link has not done |
+| Wi-Fi comes in two parts: joining first (§12), then the pairing and the link over Wi-Fi | The person's decision, 2026-11-27 ("3a, then 3b"): each part is seen on the board before the next, and the join stands on its own — a deck on the network with its clock set | One change holds the radio, TLS and mDNS together, larger to review and a fault harder to place |
+| The network's password, and later the pairing's key and the TLS key, are kept in NVS unencrypted | The person's decision, 2026-11-27 ("NVS, unencrypted"), as the agent deck keeps them: NVS encryption on the ESP32-S3 needs an eFuse key burned for good, which the guard denies. Anyone holding the board can read them off its flash | Encrypted NVS or flash encryption burns eFuses, which cannot be undone |
 | A list stands on a column as wide as the glass | The kit's scroll indicator stands in the right margin, past a content-wide column, which clips it | A list in the content column hides the indicator |
 | Power turns the deck off with no confirmation | The person's decision, 2026-11-26 (DESIGN → Exceptions → The icon button): the press is the intent, and the frame says what happened and how to turn it on | A dialog before the off adds a step the person declined |
 | The way the board leaves is a component of its own, `power_leave`, with the frame passed in | The hardware test and the deck both leave the board and a feature may not include another (E4); the sequence carries the buzzer's, the RTC's and the panel's safety order once | Each feature keeping its own copy lets the two drift apart; the deck including `hw_test`'s header breaks E4 |
@@ -308,6 +315,11 @@ The deck's home is the root; the hardware test is `hw.home`, which the console's
 
 ### 8.1 On the screens
 
+- **The board restarts as the Wi-Fi page's Disconnect shows the saved network** → LVGL's task runs out of stack drawing the frame.
+  The draw recurses once per level of the object tree, and the network's card in its list is about ten deep, with a label's glyphs
+  at the bottom → `lvgl_display::kTaskStackBytes`, 12 KB. 8 KB overflows; after the Wi-Fi page's every stage the deck has used
+  9.2 KB, 3,088 B left unused (the V2.0, 2026-11-27). The router's push log says how much of it stays unused. ESP-IDF's
+  end-of-stack watchpoint (`CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK`, in a debug build) names the frame that overflows.
 - **The page dots show the old pill after a turn** → a state flipped in place before the dots' first frame → the dots are made again with every page (§4.2).
 - **A closed page crashes the next tick** → the request screen's clock label went with the page it replaced → `ShowClosed` resets the clock and stops the tick.
 - **A control rings and then does not** → `router::Focus` after `router::Ring` on the same stop takes the ring off when no button has been read → the walk focuses first, then the page turns and rings.
@@ -336,11 +348,9 @@ The deck's home is the root; the hardware test is `hw.home`, which the console's
 | Item | Status | Unblocked by |
 | --- | --- | --- |
 | The off frame (§4.10), built as drafted: the chip, the mascot at rest, `Hold OK to turn on.` | Open | The person's look on the glass |
-| The link over Wi-Fi: joining, pairing on the cable, the TLS session and the Mac finding the deck by mDNS | Open | The logic port's Wi-Fi stage |
-| With the mock day off, the Wi-Fi page's buttons ask a listener nobody sets: the page waits on them | Open | The logic port's Wi-Fi stage |
+| The pairing, the TLS session over Wi-Fi and the Mac finding the deck by mDNS: until then the bridge's key is dropped, the page skips the pairing step, and the bridge reaches the deck only on the cable | Open | Phase 3b |
+| The onboarding carousel's Back, Skip and Next are three buttons, against DESIGN's two (DESIGN → Components → The kit → Button) | Open | A draft of Skip as a ghost button, and the person's yes |
 | Auto sleep is kept but nothing follows it: the glass does not sleep by it | Open | The logic port's sleep stage, and the person on how the deck sleeps |
-| The clock is set only by the hardware test's Clock screen or the console's `time` word; the network sets it with the Wi-Fi stage (SNTP) | Open | The logic port's Wi-Fi stage |
-| The Wi-Fi page draws only the wrong-password failure; the deck's other failures, the Mac asked and the bridge pairing steps come with the Wi-Fi stage | Open | The logic port's Wi-Fi stage |
 | The panel goes to standby after 1 s without a refresh (`kStandbyAfterMs`), and a stepped line's steps are 1 s apart, so each step may wake it; and a long line's steps, one partial a second for its three passes, bring the full refresh about every 20 s of moving (§4.11) | Open | The person, on the glass, with the battery and the ghost the loop leaves |
 | The 15 s Connect wait, the snapshot's 1 s quiet (`kSnapshotQuietMs`) and the mock's 3 s answers are the model's, the rules' and the mock's timings, not DESIGN motion tokens | Open | The person |
 
@@ -358,7 +368,7 @@ flowchart LR
   Q -->|every 20 ms, LVGL's task| K[deck_link: Take]
   K -->|SetAgent, OpenRequest, Reset, SetStandby…| D[deck_model]
   D -->|Answer, AnswerQuestion| K
-  K -->|decision, answer, hello, use| U
+  K -->|decision, answer, hello, use, wifi_join, wifi_pick| U
 ```
 
 ### 10.1 The line on UART0
@@ -404,7 +414,8 @@ them and starts the battery's timer. The clock's place is empty until the time i
 ### 11.2 The settings kept
 
 - **Sound, Auto sleep, the time zone and the Wi-Fi switch are kept, a byte each, in NVS namespace `deck`** — keys `sound`,
-  `auto_sleep`, `time_zone` and `wifi` (`deck_store.cpp`).
+  `auto_sleep`, `time_zone` and `wifi` (`deck_store.cpp`). The network kept shares the namespace, `wifi_name` and `wifi_pass`
+  (§12.1).
 - **A change is written `store::kSaveDelayMs`, 1 s, after the last one** — a run of presses is one flash write. The write runs on
   LVGL's task, whose stack is internal RAM, as a flash write needs.
 - **Power writes a change still waiting at once** — `store::Flush()` runs before the leave frame, so the last press is kept.
@@ -425,7 +436,103 @@ them and starts the battery's timer. The clock's place is empty until the time i
   the time once, by the `time` word or the Clock screen, puts it right.
 - **The hardware test's Clock screen sets local time** — `devices::SetLocalTime` turns it into UTC by the zone, seconds at 0.
 - **From the Mac, the console's `time <unix seconds>` sets it**:
-  `python3 tests/bench/console_word.py "time $(date +%s)"` — until the network sets it with the Wi-Fi stage (§9).
+  `python3 tests/bench/console_word.py "time $(date +%s)"`. Once the deck joins a network, SNTP sets it (§12.3).
 - **The host tests** — `utc_time_test.cpp` checks the RTC's calendar as UTC seconds against Python's `calendar.timegm`;
   `deck_model_lvgl_test.cpp` checks each zone's local time on both sides of its 2026 changes against Python's `zoneinfo`;
   `deck_screens_lvgl_test.cpp` checks the store's write, load and ranges, the zone's TZ, and the battery's reads `[HOST]`.
+
+---
+
+## 12. Wi-Fi
+
+**Connect on the Wi-Fi page asks the Mac for its network over the cable; the deck joins it, keeps it in NVS and rejoins it by
+itself.** Once it is joined, SNTP sets the clock. `deck_wifi.cpp` ties the page's asks, the bridge's Wi-Fi records (§10) and the radio
+(`components/wifi_station`) together on LVGL's task, and writes the model's Wi-Fi record the page draws (§4.8). It is the original
+agent deck's `wifi_join` without the pairing, which comes with the link over Wi-Fi (§7, §9). The bridge on the Mac answers these records
+already, for any deck.
+
+```mermaid
+sequenceDiagram
+  participant D as Deck
+  participant B as Bridge
+  participant M as macOS
+  D->>D: Wi-Fi page: Connect
+  D->>B: wifi_join, the networks the deck can see
+  B->>M: the Mac's saved networks
+  opt several both know
+    B->>D: wifi_choose
+    D->>B: wifi_pick
+  end
+  B->>M: the network's password, behind the admin prompt
+  B->>D: wifi: the name, the password, a key
+  D->>D: joins, keeps the network, SNTP
+```
+
+### 12.1 Joining from the deck
+
+- **Connect with nothing saved scans, then sends the scan on the cable** — `wifi_join`, up to `link::kMaxWifiScan` networks, each its
+  name, signal and whether it asks a password. The bridge crosses them with the Mac's saved networks and reads the password from the
+  Keychain behind macOS's admin prompt. It answers `wifi_choose` (several: the page offers them strongest first, and a pick sends
+  `wifi_pick`), `wifi` (the network and its password) or `wifi_error` (`cancelled`, `no_password`, `not_in_reach`).
+- **Connect asks only with the bridge on the cable** — the page offers it only then, and the bridge answers a `wifi_join` only from
+  the cable, so nothing on the network can make it read the Keychain.
+- **The bridge's `wifi` carries the pairing's key**, which the deck drops until the pairing comes (§9). The line, the parse tree's
+  password and key, and the reply are wiped once read (§10.1).
+- **A network from the bridge is kept once the network gives the deck an address** — `wifi_name` and `wifi_pass` in NVS namespace
+  `deck`, unencrypted (§7). Forget erases both. A network the flash will not keep is joined for now and never asked for again — not
+  when it is lost, after Disconnect or after a restart — and a Forget the flash refuses leaves the network shown saved.
+- **A network kept is joined from the deck alone, the Mac not asked** — at boot with the switch on, as the switch goes on, every
+  `kRejoinMs` while it is lost, and by Connect on the saved page. Disconnect leaves it, kept; Cancel rests the page on it; the switch
+  off turns the radio off. A kept network whose password has changed is asked for as long as it is lost, as the original agent deck
+  does: the page shows it joining until Cancel or Forget.
+- **A join fails as the agent deck's does** — a password refused outright is `Wrong password` at once; the key handshake timing out
+  `kJoinTries` times is `Wrong password`, a weak signal times it out too; any other `kJoinTries` misses, or no address within
+  `kJoinMs`, is `Network not found`. The Mac's step fails with the bridge's `wifi_error`, with nothing in reach, with no answer in
+  `kAnswerMs`, or at once when the bridge leaves the cable (`No answer`).
+- **Nothing logs a network's name or its password** — the Wi-Fi library's own log, which names the network it joins at INFO, is held
+  to warnings (`wifi_station::Init`). The host name is `agentdeck-<id>`, the hello's id (§10.2).
+
+### 12.2 The joined page and the cable
+
+- **The joined page's facts are the network's** — `IP`, `Host` (`agentdeck-<id>`, the deck's DHCP name), `Bridge` (`Cable` while the
+  bridge is heard, else `None`), `Router`, `Subnet` and `MAC`; the network's bars from its signal (`rules::SignalBars`: three from
+  -60 dBm, two from -75, else one).
+- **They are read again every `kRefreshMs`** and written to the model only when they change, so no screen rebuilds for nothing.
+- **The cable is looked at every `kCableLookMs`** — `devices::UsbPresent()`, VIN through its divider (STICKY_HARDWARE_SPECS §5.4) —
+  so the page can say whether the cable or the bridge is missing.
+
+### 12.3 The clock from SNTP
+
+- **Once joined, SNTP asks the zone's server** — `time.windows.com`, or `ntp.aliyun.com` in China's zone (`rules::kTimeZoneChina`),
+  as the agent deck asks; the zone moving to or from China's starts it again with the other server. It stops as the network is left.
+- **Each sync's time is kept in the RTC** — the sync's flag, set on lwIP's task, is taken on LVGL's, which calls `devices::SetUtc`,
+  so the next boot knows the time (§11.3).
+
+### 12.4 The constants
+
+| Constant | Value | Why |
+| --- | --- | --- |
+| `wifi::kAnswerMs` | 150 s | How long Connect waits for the bridge: the person types an admin password on the Mac |
+| `wifi::kJoinTries` | 3 | Joins in a row that fail before an error; one handshake timed out is not enough to call the password wrong |
+| `wifi::kJoinMs` | 20 s | How long a join may take to be given an address |
+| `wifi::kRejoinMs` | 5 s | A network kept is asked for again this often while it is lost |
+| `wifi::kRefreshMs` | 5 s | The joined network's signal and facts read again |
+| `wifi::kCableLookMs` | 1 s | The cable looked at, for the page's words |
+| `link::kMaxWifiScan` | 10 | The networks a `wifi_join` carries, strongest first, one each by name, plain ASCII only |
+| `uart_line::kMaxWrite` | 1 KB | The longest line out: a `wifi_join` of ten names, each escaped at worst to twice its 32 bytes; past `kStackWrite`, 256 B, built on the heap |
+
+### 12.5 Memory, the mock and the tests
+
+- **Internal RAM is kept for the radio** — `sdkconfig.defaults` moves the Wi-Fi library's hot paths out of IRAM and holds six static
+  RX buffers, as the agent deck does. The deck logs the internal RAM free when the radio is prepared and each time it joins.
+- **While the mock day plays, its radio answers the page** — `deck_wifi` writes nothing to the model then, and the mock keeps the
+  page's asks until a restart.
+- **The host test** (`tests/host/deck_wifi_lvgl_test.cpp`) drives `deck_wifi` with the real model and link over a stand-in station,
+  NVS and SNTP `[HOST]`. It covers the rejoin at boot, Connect through a pick to the network kept, the facts and their refresh, and
+  the network lost and rejoined. It covers the saved page, every failure, Forget, the switch, SNTP's server and the RTC, the cable
+  and the longest scan.
+  `deck_screens_lvgl_test.cpp` checks each stage the page draws.
+- **On the V2.0 it works** (the person, 2026-11-27): Connect through the Mac's prompt, the joined page, SNTP setting the clock and
+  the RTC, a restart rejoining by itself, Disconnect to the saved page and Connect from it, Cancel while joining, and Forget. The
+  radio up leaves 75.6 KB of internal RAM free at boot and 69.4 KB joined, its largest block 31.7 KB. Not yet seen on a V1.0.
+

@@ -6,7 +6,7 @@
 // in place, and its timed leave; each route's factory as its screen's header declares it, the closed page and the clock built by
 // themselves, and a page's mascot voice (STICKY_AGENT_DECK §4, §5). DECK_DUMP=<dir> writes each frame as the glass reads it, for a look.
 // run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/mascot_voice/mascot_voice.cpp components/agent_deck/*.cpp components/agent_deck/logo.c managed_components/espressif__cjson/cJSON/cJSON.c
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/mascot_voice/mascot_voice.cpp components/agent_deck/*.cpp components/agent_deck/logo.c tests/host/stubs/wifi_station_fake.cpp managed_components/espressif__cjson/cJSON/cJSON.c
 // Build and run: bash tests/host/run.sh deck_screens
 
 #include <algorithm>
@@ -186,6 +186,14 @@ void DropMoments() {}
 bool s_muted = false;
 void SetMuted(bool muted) { s_muted = muted; }
 bool Muted() { return s_muted; }
+bool s_usb = true;  // the cable in
+bool UsbPresent() { return s_usb; }
+time_t s_utc_set = 0;  // the last SetUtc's
+esp_err_t SetUtc(time_t utc)
+{
+    s_utc_set = utc;
+    return ESP_OK;
+}
 }  // namespace devices
 
 // Every helper of this test stays in this anonymous namespace: the firmware's own sources are linked into the test, and a
@@ -1997,6 +2005,155 @@ void TestWifiOff()
     Check(router::Depth() == 1, "Back goes home");
 }
 
+// The stages the real radio needs (STICKY_AGENT_DECK §4.8): Connect out of reach without the bridge, and why; the Mac asked; each failure's
+// words, the step it marks and Retry; a network saved, laid out as the Mac's networks, Forget behind its card.
+model::Wifi Failed(model::WifiFailure failure, int step, bool rejoin)
+{
+    model::Wifi w = WifiRecord(model::WifiStage::kFailed);
+    w.failure = failure;
+    w.failed_step = step;
+    w.rejoin = rejoin;
+    return w;
+}
+
+void TestWifiCable()
+{
+    std::printf("the Wi-Fi page without the bridge\n");
+    SettingsState();
+    Home();
+    Settle();
+    lv_obj_send_event(home::Look().wifi, LV_EVENT_CLICKED, nullptr);
+    Settle();
+    model::SetWifi(WifiRecord(model::WifiStage::kNotJoined));
+    model::SetLink(false);
+    model::SetCablePlugged(false);
+    Settle();
+    Dump("wifi_no_cable");
+    Check(Text("Not connected") != nullptr && Text("Plug the deck into your Mac to connect.") != nullptr, "no cable: plug it in");
+    Check(lv_obj_has_state(Button("Connect"), LV_STATE_DISABLED) && Focused() == Button("Back"), "Connect out of reach, Back focused");
+    model::SetCablePlugged(true);
+    Settle();
+    Check(Text("Start the bridge on your Mac to connect.") != nullptr, "the cable in, no bridge: start it — the page follows the cable at once");
+    model::SetLink(true);
+    Settle();
+    Check(Text("Connect asks your Mac for its network.") != nullptr && !lv_obj_has_state(Button("Connect"), LV_STATE_DISABLED) &&
+              Focused() == Button("Connect"),
+          "the bridge heard: Connect live and focused");
+
+    // A stage that does not read the cable keeps its list's page and its focus, with no ring, as the cable comes and goes.
+    model::SetWifi(WifiRecord(model::WifiStage::kChoosing));
+    Settle();
+    lv_obj_t *last = ControlOf(Shown("Studio-Upstairs-Guest-5G"));
+    router::Focus(last);
+    Settle();
+    router::ClearRing();
+    lv_obj_t *page_before = lv_obj_get_parent(last);
+    model::SetLink(false);
+    model::SetCablePlugged(false);
+    Settle();
+    Check(Focused() == last && lv_obj_get_parent(Focused()) == page_before && !Ringed(Focused()),
+          "the Mac's networks: the cable pulled leaves the page, the focus and no ring");
+    model::SetCablePlugged(true);
+    model::SetLink(true);
+    Settle();
+    Check(Focused() == last, "and plugged back in");
+}
+
+void TestWifiAsking()
+{
+    std::printf("the Mac asked\n");
+    model::SetWifi(WifiRecord(model::WifiStage::kAsking));
+    Settle();
+    Dump("wifi_asking");
+    Check(Text("Step 1 of 3") != nullptr && Is(Text("Check your Mac"), ui::Type::kTitle) && Text("Type your Mac password into its prompt.") != nullptr,
+          "step 1 of 3: check your Mac");
+    lv_obj_t *line = Text("Type your Mac password into its prompt.");
+    Check(Area(line).x2 <= kW - dt::kSpacingEdge, "its line wraps inside the margin");
+    Check(Focused() == Button("Cancel"), "Cancel centred, focused");
+    s_asked = {};
+    Check(router::Escape() && s_asked.ask == model::WifiAsk::kCancel && router::Depth() == 2, "holding OK cancels it");
+}
+
+void TestWifiFailures()
+{
+    std::printf("the Wi-Fi page's failures\n");
+    const struct {
+        model::WifiFailure failure;
+        int step;
+        bool rejoin;
+        const char *head;
+        const char *line;
+    } cases[] = {
+        {model::WifiFailure::kNotInReach, 0, false, "Network not found", "Your Mac's network is out of reach or 5 GHz."},
+        {model::WifiFailure::kPromptCancelled, 0, false, "Cancelled on Mac", "The prompt on your Mac was closed."},
+        {model::WifiFailure::kNoPassword, 0, false, "No saved password", "Your Mac keeps no password for it."},
+        {model::WifiFailure::kNoAnswer, 0, false, "No answer", "Your Mac did not answer in time."},
+        {model::WifiFailure::kWrongPassword, 1, false, "Wrong password", "The network refused your Mac's password."},
+        {model::WifiFailure::kWrongPassword, 1, true, "Wrong password", "The network refused the saved password."},
+        {model::WifiFailure::kNotInReach, 1, true, "Network not found", "The saved network is out of reach or 5 GHz."},
+    };
+    for (const auto &c : cases) {
+        model::SetWifi(Failed(c.failure, c.step, c.rejoin));
+        Settle();
+        Check(Text(c.head) != nullptr && Text(c.line) != nullptr, std::string(c.head) + ": " + c.line);
+        Check(Focused() == Button("Retry") && !lv_obj_has_state(Button("Retry"), LV_STATE_DISABLED), std::string(c.head) + ": Retry focused");
+    }
+    Dump("wifi_failed_mac");
+    // No bridge: Retry out of reach and the line says why — but a saved network's own join needs neither the Mac nor the cable.
+    model::SetLink(false);
+    model::SetWifi(Failed(model::WifiFailure::kNoAnswer, 0, false));
+    Settle();
+    Dump("wifi_failed_no_bridge");
+    Check(Text("No answer") != nullptr && Text("Start the bridge on your Mac to retry.") != nullptr, "no bridge: the line says to start it");
+    Check(lv_obj_has_state(Button("Retry"), LV_STATE_DISABLED) && Focused() == Button("Cancel"), "Retry out of reach, Cancel focused");
+    model::SetCablePlugged(false);
+    Settle();
+    Check(Text("Plug the deck into your Mac to retry.") != nullptr, "no cable: plug it in to retry");
+    model::SetWifi(Failed(model::WifiFailure::kWrongPassword, 1, true));
+    Settle();
+    Check(Text("The network refused the saved password.") != nullptr && !lv_obj_has_state(Button("Retry"), LV_STATE_DISABLED),
+          "a saved network's failure: Retry live with no cable");
+    model::SetCablePlugged(true);
+    model::SetLink(true);
+    Settle();
+    lv_obj_send_event(Button("Retry"), LV_EVENT_CLICKED, nullptr);
+    Check(s_asked.ask == model::WifiAsk::kRetry, "Retry asks the link");
+}
+
+void TestWifiSaved()
+{
+    std::printf("a network saved\n");
+    model::SetWifi(WifiRecord(model::WifiStage::kSaved));
+    Settle();
+    Dump("wifi_saved");
+    lv_obj_t *title = Text("Wi-Fi");
+    lv_obj_t *line = Text("Saved, not connected.");
+    Check(title != nullptr && Is(title, ui::Type::kTitle) && line != nullptr && Y(line) > Y(title), "the title and its quiet line, as the Mac's networks'");
+    lv_obj_t *card = ControlOf(Text("Studio"));
+    Check(card != nullptr && Text("Locked") != nullptr, "the network a card, locked");
+    model::SetWifi(WifiRecord(model::WifiStage::kChoosing));
+    Settle();
+    const int list_top = Y(ControlOf(Text("Lab-2G-Upstairs-Annex")));
+    const int list_x = X(ControlOf(Text("Lab-2G-Upstairs-Annex")));
+    model::SetWifi(WifiRecord(model::WifiStage::kSaved));
+    Settle();
+    card = ControlOf(Text("Studio"));
+    Check(Y(card) == list_top && X(card) == list_x, "at the list's place");
+    Check(Button("Forget") == nullptr && Button("Back") != nullptr && Button("Connect") != nullptr, "two buttons, Back | Connect: no Forget button");
+    Check(Focused() == Button("Connect"), "Connect focused");
+    lv_obj_send_event(card, LV_EVENT_CLICKED, nullptr);
+    Settle();
+    Check(Text("Forget Studio?") != nullptr, "OK on the card opens the Forget dialog");
+    router::Focus(Button("Forget"));
+    Press(LV_KEY_ENTER);
+    Settle();
+    Check(s_asked.ask == model::WifiAsk::kForget, "and Forget asks the link");
+    model::SetWifi(WifiRecord(model::WifiStage::kSaved));
+    Settle();
+    lv_obj_send_event(Button("Connect"), LV_EVENT_CLICKED, nullptr);
+    Check(s_asked.ask == model::WifiAsk::kConnect, "Connect asks the link to rejoin it");
+}
+
 void TestWifi()
 {
     TestWifiForgetAndWalk(TestWifiJoined());
@@ -2004,6 +2161,10 @@ void TestWifi()
     TestWifiChoosing();
     TestWifiJoining();
     TestWifiOff();
+    TestWifiCable();
+    TestWifiAsking();
+    TestWifiFailures();
+    TestWifiSaved();
 }
 
 // A swipe up or down begun anywhere on a paged screen turns its pages, not only one begun on its rows (the person, 2026-11-26).
@@ -2099,10 +2260,22 @@ void TestWifiMock()
     Settle();
     lv_obj_send_event(Button("Disconnect"), LV_EVENT_CLICKED, nullptr);
     Advance(300);
-    Check(model::GetWifi().stage == model::WifiStage::kNotJoined && Text("Not connected") != nullptr, "Disconnect leaves the network: not connected");
+    Check(model::GetWifi().stage == model::WifiStage::kSaved && Text("Saved, not connected.") != nullptr, "Disconnect leaves the network, saved");
     lv_obj_send_event(Button("Connect"), LV_EVENT_CLICKED, nullptr);
     Advance(300);
-    Check(Text("Networks") != nullptr, "Connect brings the Mac's networks");
+    Check(Text("Step 2 of 3") != nullptr && Text("Joining Studio") != nullptr, "Connect rejoins the saved network");
+    Advance(3200);
+    Check(model::GetWifi().stage == model::WifiStage::kJoined && Text("Disconnect") != nullptr, "joined again, no pairing");
+    PressOn(ControlOf(Shown("Studio")));
+    router::Focus(Button("Forget"));
+    Press(LV_KEY_ENTER);
+    Advance(300);
+    Check(model::GetWifi().stage == model::WifiStage::kNotJoined && Text("Not connected") != nullptr, "Forget: not connected");
+    lv_obj_send_event(Button("Connect"), LV_EVENT_CLICKED, nullptr);
+    Advance(300);
+    Check(Text("Check your Mac") != nullptr && Text("Step 1 of 3") != nullptr, "Connect asks the Mac: step 1 of 3");
+    Advance(3200);
+    Check(Text("Networks") != nullptr, "and brings the Mac's networks");
     lv_obj_send_event(ControlOf(Shown("Studio-Upstairs-Guest-5G")), LV_EVENT_CLICKED, nullptr);
     Advance(300);
     Check(Text("Step 2 of 3") != nullptr, "a network picked is joined: step 2 of 3");
@@ -2123,6 +2296,11 @@ void TestWifiMock()
     Press(LV_KEY_ENTER);
     Advance(300);
     Check(model::GetWifi().stage == model::WifiStage::kNotJoined, "Forget leaves it: not connected");
+    model::SetLink(false);
+    Settle();
+    Check(lv_obj_has_state(Button("Connect"), LV_STATE_DISABLED) && Text("Start the bridge on your Mac to connect.") != nullptr,
+          "the mock's link down: Connect waits for the bridge, as on the real radio");
+    model::SetLink(true);
     Home();
     mock::Stop();
 }

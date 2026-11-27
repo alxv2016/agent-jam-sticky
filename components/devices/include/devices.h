@@ -56,6 +56,9 @@ struct Battery {
     bool charging = false;  // the BQ25616's STAT low: charging now (STICKY_HARDWARE_SPECS §5.4)
 };
 esp_err_t ReadBattery(Battery *out);
+// Power on the USB-C cable: VIN read through its divider (STICKY_HARDWARE_SPECS §5.4). With it and no bridge heard, the bridge is not
+// running on the Mac (STICKY_AGENT_DECK §12).
+bool UsbPresent();
 
 // --- PCF8563 -----------------------------------------------------------------------------------------------------
 

@@ -25,9 +25,11 @@ using Reader = void (*)(char *line, size_t len);
 // The longest line kept; a longer one is dropped whole. 50 KB: a 16 KB request body escaped, as the link's own limit. Its
 // buffer is in PSRAM and wiped at each line's end, since a line can carry the bridge's Wi-Fi password and pairing key.
 inline constexpr size_t kMaxLine = 50 * 1024;
-// The longest line WriteLine() sends, built on the caller's stack: over the link's longest record out today, a decision, an
-// answer or a hello (link::kMaxShortOut). The Wi-Fi scan's record raises it when it is ported.
-inline constexpr size_t kMaxWrite = 512;
+// The longest line WriteLine() sends: the Wi-Fi scan's record, ten names each escaped at worst to twice its 32 bytes, with
+// its signals and locks (STICKY_AGENT_DECK §12). A line up to kStackWrite is built on the caller's stack — a decision, an
+// answer, a hello — a longer one, sent once, on the heap.
+inline constexpr size_t kMaxWrite = 1024;
+inline constexpr size_t kStackWrite = 256;
 // The reader task's stack.
 inline constexpr size_t kTaskStackBytes = 8 * 1024;
 

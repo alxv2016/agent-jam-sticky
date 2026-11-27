@@ -10,7 +10,7 @@
 // snapshot's first line: everything forgotten and sent again, the deck off standby); "standby" (another deck is the active one); "ping"
 // (every kPingMs); "ack" (an answer reached it, with a question's "part"); "hello" (the bridge opened the port: say hello). Out, from
 // the deck: "hello" (the deck started, lost the bridge or was asked), "decision" and "answer" (each sent again every kResendMs until
-// its "ack", kMaxSends times at most) and "use" (the standby page's Connect, sent once). The Wi-Fi records come with the Wi-Fi port.
+// its "ack", kMaxSends times at most) and "use" (the standby page's Connect, sent once). The Wi-Fi records are below.
 
 #pragma once
 
@@ -60,6 +60,34 @@ bool Use();
 
 // Whether the bridge has been heard within kLostMs.
 bool Up();
+
+// THE WI-FI RECORDS (STICKY_AGENT_DECK §12): the deck asks the bridge, on the cable, for the network the Mac is on. Out: "wifi_join"
+// (the deck's scan: names, signals, whether each asks a password) and "wifi_pick" (the network picked on the page). In, to the
+// listener: "wifi_choose" (several networks both know), "wifi" (the network, its password and the pairing's shared key),
+// "wifi_paired" (the bridge kept the pairing) and "wifi_error" (why not). The password and the key are held only as long as the
+// listener's call, and wiped as it returns; nothing here logs a record.
+inline constexpr size_t kMaxWifiScan = 10;
+inline constexpr size_t kMaxWifiChoice = 4;
+inline constexpr size_t kWifiNameChars = 32;
+inline constexpr size_t kWifiPasswordChars = 64;
+inline constexpr size_t kPairKeyChars = 64;  // the pairing's shared key: 32 random bytes from the bridge, in hex
+struct WifiReply {
+    enum class Kind : uint8_t { kChoose, kJoin, kPaired, kError } kind;
+    size_t count;                                    // kChoose: how many names
+    char names[kMaxWifiChoice][kWifiNameChars + 1];  // kChoose, the bridge's order
+    int8_t rssi[kMaxWifiChoice];                     // kChoose
+    char name[kWifiNameChars + 1];                   // kJoin
+    char password[kWifiPasswordChars + 1];           // kJoin; "" for an open network
+    char key[kPairKeyChars + 1];                     // kJoin: the shared key, hex; "" from a bridge before pairing
+    char reason[16];                                 // kError: "not_in_reach", "cancelled", "no_password"
+};
+using WifiFn = void (*)(const WifiReply &reply);
+// Where the bridge's Wi-Fi records go, on LVGL's task; nullptr drops them.
+void SetWifiListener(WifiFn listener);
+// The deck's scan, sent once: up to kMaxWifiScan networks. False when it could not be sent.
+bool WifiJoin(const char *const *names, const int8_t *rssi, const bool *secure, size_t count);
+// The network picked from a wifi_choose. False when it could not be sent.
+bool WifiPick(const char *name);
 
 // The CRC-32 the line carries (IEEE 802.3, as Python's zlib.crc32).
 uint32_t Crc32(const char *data, size_t len);

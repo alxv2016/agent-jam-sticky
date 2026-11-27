@@ -3,6 +3,7 @@
 #include <array>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <unistd.h>
 
@@ -167,12 +168,23 @@ bool WriteLine(const char *text, size_t len)
     if (!s_started.load() || len > kMaxWrite) {
         return false;
     }
-    std::array<char, kMaxWrite + 1> out;
-    std::memcpy(out.data(), text, len);
+    std::array<char, kStackWrite + 1> small;
+    char *out = small.data();
+    if (len > kStackWrite) {
+        out = static_cast<char *>(std::malloc(len + 1));
+        if (out == nullptr) {
+            return false;
+        }
+    }
+    std::memcpy(out, text, len);
     out[len] = '\n';
     // stdout's VFS takes its write lock for the whole call: no log line inside this one.
     fflush(stdout);
-    return ::write(fileno(stdout), out.data(), len + 1) == static_cast<ssize_t>(len + 1);
+    const bool sent = ::write(fileno(stdout), out, len + 1) == static_cast<ssize_t>(len + 1);
+    if (out != small.data()) {
+        std::free(out);
+    }
+    return sent;
 }
 
 }  // namespace uart_line

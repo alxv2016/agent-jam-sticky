@@ -24,3 +24,4 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ui-designer` jud
 - **2026-11-25, poor** (T5) — "You need to follow the original design more closely I don't like how you've layout the design" — [2026-11-25-ui-designer-consistency-agent-session-mock1.png](../img/2026-11-25-ui-designer-consistency-agent-session-mock1.png)
 - **2026-11-25, poor** (T6) — "one line not space apart fucking listen"
 - **2026-11-25, poor** (T7) — "that means the On and selection as well — 'labels should all be the same size as Sound labels for all controls' covered every word in the controls, not only the names"
+- **2026-11-27, poor** (T8) — "there should never be 3 buttons on screen, a third option would always be a link style button or a smaller style chip within the body of the content. Forget should be be a chip under the content description "Saved, not connected""

@@ -1,6 +1,6 @@
 // The agent deck: Claude Code's desk companion on the Sticky's glass — the startup screen and the carousel that own home, the needs-you list, a
-// permission request, a question, the page of a request closed elsewhere, the settings and the Wi-Fi page, on the deck's made-up day until the link is ported
-// (STICKY_AGENT_DECK). It claims home with app_hooks and registers its routes in a kBoardUp step (APP_ARCHITECTURE §3, §4, §7).
+// permission request, a question, the page of a request closed elsewhere, the settings and the Wi-Fi page, fed by the link to the bridge on
+// the cable and the radio (STICKY_AGENT_DECK). It claims home with app_hooks and registers its routes in a kBoardUp step (APP_ARCHITECTURE §3, §4, §7).
 
 #include "app_hooks.h"
 #include "answer_screens.h"
@@ -11,6 +11,7 @@
 #include "deck_model.h"
 #include "deck_rules.h"
 #include "deck_store.h"
+#include "deck_wifi.h"
 #include "devices.h"
 #include "home_screen.h"
 #include "lvgl.h"
@@ -248,6 +249,14 @@ void OnConnect()
     }
 }
 
+// The deck's id, as its hello and its host name give it: its Wi-Fi MAC's last two bytes in hex.
+void DeckId(char *out, size_t size)
+{
+    uint8_t mac[6] = {};
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    std::snprintf(out, size, "%02x%02x", mac[4], mac[5]);
+}
+
 // A kReady step: the cable's line, the link's hello and its timer. The deck shows the real link from boot: "Connecting…" until the bridge
 // answers (STICKY_AGENT_DECK §10).
 //
@@ -259,10 +268,8 @@ void StartLink()
         ESP_LOGE(kTag, "no line to the bridge: the deck shows what the model holds");
         return;
     }
-    uint8_t mac[6] = {};
-    esp_read_mac(mac, ESP_MAC_WIFI_STA);
     char id[8];
-    std::snprintf(id, sizeof(id), "%02x%02x", mac[4], mac[5]);
+    DeckId(id, sizeof(id));
     lvgl_display::Lock();
     model::SetListeners(OnDecision, OnAnswer);
     model::SetConnectListener(OnConnect);
@@ -280,6 +287,20 @@ void StartLink()
     ESP_LOGI(kTag, "link: deck %s says hello on the cable", id);
 }
 
+// --- Wi-Fi (STICKY_AGENT_DECK §12) ----------------------------------------------------------------------------------------------------------
+
+// A kReady step, after the link: the radio's driver and the network kept, then under the lock the page's asks and the bridge's answers,
+// and the network rejoined if the switch is on.
+void StartWifi()
+{
+    char id[8];
+    DeckId(id, sizeof(id));
+    wifi::Prepare(id);
+    lvgl_display::Lock();
+    wifi::Start();
+    lvgl_display::Unlock();
+}
+
 }  // namespace
 
 void Install()
@@ -288,6 +309,7 @@ void Install()
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, AddRoutes);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartKeeping);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartLink);
+    app_hooks::OnBoot(app_hooks::Phase::kReady, StartWifi);
 }
 
 }  // namespace agent_deck

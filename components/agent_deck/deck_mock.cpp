@@ -246,12 +246,15 @@ struct Mock {
     std::array<std::pair<model::WifiAsk, int>, 4> wifi_heard{};
     size_t wifi_heard_count = 0;
     uint32_t wifi_due_ms = 0;      // when the join ends; 0 for none
+    uint32_t wifi_asked_ms = 0;    // when the Mac answers Connect with its networks; 0 for none
     bool wifi_fail_first = false;  // the join in progress fails once: a wrong password
+    bool wifi_rejoin = false;      // the join in progress is the saved network's own: joined, no pairing
+    bool wifi_saved = false;       // a network kept: Disconnect and Cancel rest on it
     uint32_t connect_due_ms = 0;   // when the Mac answers a Connect with the snapshot; 0 for none
 };
 Mock &s_mock = lvgl_display::InPsram<Mock>();  // in PSRAM (lvgl_display::InPsram): the LVGL task's alone
 
-// The Mac's networks, strongest first (AGENT_DECK 4.9), and the one whose password the first join of is refused.
+// The Mac's networks, strongest first (STICKY_AGENT_DECK §4.8), and the one whose password the first join of is refused.
 constexpr const char *kRefusing = "Studio-Upstairs-Guest-5G";
 constexpr uint32_t kWifiStepMs = 3000;       // the join, the mock's: the radio's own length comes with the link
 constexpr uint32_t kConnectAnswerMs = 3000;  // the Mac's answer to a Connect, the mock's
@@ -313,6 +316,16 @@ void WifiAnswer(model::WifiAsk ask, int arg)
     const uint32_t now = lv_tick_get();
     switch (ask) {
     case model::WifiAsk::kConnect:
+        if (s_mock.wifi_saved) {  // the saved network, rejoined from the deck alone
+            w.stage = model::WifiStage::kJoining;
+            s_mock.wifi_rejoin = true;
+            s_mock.wifi_fail_first = false;
+            s_mock.wifi_due_ms = now + kWifiStepMs;
+            break;
+        }
+        w.stage = model::WifiStage::kAsking;  // the Mac's prompt, then its networks
+        s_mock.wifi_asked_ms = now + kWifiStepMs;
+        break;
     case model::WifiAsk::kScan:
         w = Offered(w);
         w.stage = model::WifiStage::kChoosing;
@@ -324,6 +337,7 @@ void WifiAnswer(model::WifiAsk ask, int arg)
         w.network = w.networks[static_cast<size_t>(arg)];
         w.stage = model::WifiStage::kJoining;
         s_mock.wifi_fail_first = std::strcmp(w.network.name, kRefusing) == 0;
+        s_mock.wifi_rejoin = false;
         s_mock.wifi_due_ms = now + kWifiStepMs;
         break;
     case model::WifiAsk::kRetry:
@@ -333,19 +347,24 @@ void WifiAnswer(model::WifiAsk ask, int arg)
         break;
     case model::WifiAsk::kDone:
         w = JoinedWifi(w.network);
+        s_mock.wifi_saved = true;
         break;
+    case model::WifiAsk::kForget:
+        s_mock.wifi_saved = false;
+        [[fallthrough]];
     case model::WifiAsk::kCancel:
     case model::WifiAsk::kDisconnect:
-    case model::WifiAsk::kForget:
-        w.stage = model::WifiStage::kNotJoined;
+        w.stage = s_mock.wifi_saved ? model::WifiStage::kSaved : model::WifiStage::kNotJoined;
         s_mock.wifi_due_ms = 0;
+        s_mock.wifi_asked_ms = 0;
         break;
     case model::WifiAsk::kSwitch:
         if (arg != 0) {
             return;  // switched on: the radio stays where it was, not joined
         }
-        w.stage = model::WifiStage::kNotJoined;
+        w.stage = s_mock.wifi_saved ? model::WifiStage::kSaved : model::WifiStage::kNotJoined;
         s_mock.wifi_due_ms = 0;
+        s_mock.wifi_asked_ms = 0;
         break;
     }
     model::SetWifi(w);
@@ -446,11 +465,23 @@ void Tick(lv_timer_t *)
     for (size_t i = 0; i < asks; ++i) {
         WifiAnswer(heard[i].first, heard[i].second);
     }
+    if (s_mock.wifi_asked_ms != 0 && lv_tick_diff(now, s_mock.wifi_asked_ms) < (1u << 31)) {
+        s_mock.wifi_asked_ms = 0;
+        model::Wifi w = Offered(model::GetWifi());
+        w.stage = model::WifiStage::kChoosing;
+        model::SetWifi(w);
+    }
     if (s_mock.wifi_due_ms != 0 && lv_tick_diff(now, s_mock.wifi_due_ms) < (1u << 31)) {
         s_mock.wifi_due_ms = 0;
         model::Wifi w = model::GetWifi();
-        w.stage = s_mock.wifi_fail_first ? model::WifiStage::kFailed : model::WifiStage::kPaired;
-        w.failure = model::WifiFailure::kWrongPassword;
+        if (s_mock.wifi_rejoin) {
+            w = JoinedWifi(w.network);
+        } else {
+            w.stage = s_mock.wifi_fail_first ? model::WifiStage::kFailed : model::WifiStage::kPaired;
+            w.failure = model::WifiFailure::kWrongPassword;
+            w.failed_step = 1;
+            w.rejoin = false;
+        }
         model::SetWifi(w);
     }
     if (s_mock.connect_due_ms != 0 && lv_tick_diff(now, s_mock.connect_due_ms) < (1u << 31)) {
@@ -506,6 +537,7 @@ bool Start()
         PutNetwork(studio, "Studio", true, 3);
         model::SetWifi(JoinedWifi(studio));  // the deck starts on its network
     }
+    s_mock.wifi_saved = model::GetWifi().stage == model::WifiStage::kJoined || model::GetWifi().stage == model::WifiStage::kSaved;
     s_mock.timer = lv_timer_create(Tick, kTickMs, nullptr);
     if (s_mock.timer == nullptr) {
         return false;

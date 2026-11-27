@@ -41,12 +41,30 @@ struct State {
 
 State s_link;
 char s_hello[kMaxShortOut] = {};
+WifiFn s_wifi_listener = nullptr;
 
 bool SendJson(const char *json)
 {
     char line[kMaxShortOut];
     const size_t n = Encode(line, sizeof(line), json);
     return n > 0 && s_link.send != nullptr && s_link.send(line, n);
+}
+
+// A record built with cJSON, sent once: its line on the heap, as long as it needs (a Wi-Fi scan's reaches about 1 KB).
+bool SendRecord(cJSON *record)
+{
+    char *json = record != nullptr ? cJSON_PrintUnformatted(record) : nullptr;
+    cJSON_Delete(record);
+    if (json == nullptr) {
+        return false;
+    }
+    const size_t cap = std::strlen(json) + std::strlen(kPrefix) + 10;
+    char *line = static_cast<char *>(std::malloc(cap));
+    const size_t n = line != nullptr ? Encode(line, cap, json) : 0;
+    const bool sent = n > 0 && s_link.send != nullptr && s_link.send(line, n);
+    std::free(line);
+    cJSON_free(json);
+    return sent;
 }
 
 void SayHello()
@@ -181,6 +199,64 @@ void Copy(char *dst, size_t cap, const char *src)
     dst[n] = '\0';
 }
 
+void Wipe(char *p, size_t n)
+{
+    volatile char *v = p;
+    for (size_t i = 0; i < n; ++i) {
+        v[i] = '\0';
+    }
+}
+
+// The bridge's Wi-Fi records, to the listener. The password and the key go no further than the listener's call: the reply is wiped
+// as it returns. False for a record that is not one of them, or is malformed.
+bool ApplyWifi(const cJSON *r, const char *type)
+{
+    WifiReply reply{};
+    if (std::strcmp(type, "wifi_choose") == 0) {
+        reply.kind = WifiReply::Kind::kChoose;
+        const cJSON *names = cJSON_GetObjectItemCaseSensitive(r, "names");
+        const cJSON *rssi = cJSON_GetObjectItemCaseSensitive(r, "rssi");
+        if (!cJSON_IsArray(names)) {
+            return false;
+        }
+        for (int i = 0; i < cJSON_GetArraySize(names) && reply.count < kMaxWifiChoice; ++i) {
+            const cJSON *n = cJSON_GetArrayItem(names, i);
+            const cJSON *level = cJSON_IsArray(rssi) ? cJSON_GetArrayItem(rssi, i) : nullptr;
+            if (!cJSON_IsString(n) || n->valuestring[0] == '\0') {
+                continue;
+            }
+            Copy(reply.names[reply.count], sizeof(reply.names[0]), n->valuestring);
+            reply.rssi[reply.count] = static_cast<int8_t>(cJSON_IsNumber(level) ? std::clamp(level->valuedouble, -127.0, 0.0) : -100.0);
+            ++reply.count;
+        }
+    } else if (std::strcmp(type, "wifi") == 0) {
+        reply.kind = WifiReply::Kind::kJoin;
+        if (Text(r, "name")[0] == '\0') {
+            return false;
+        }
+        Copy(reply.name, sizeof(reply.name), Text(r, "name"));
+        Copy(reply.password, sizeof(reply.password), Text(r, "password"));
+        // The key whole or not at all: kPairKeyChars lowercase hex digits.
+        const char *key = Text(r, "key");
+        if (std::strlen(key) == kPairKeyChars && std::strspn(key, "0123456789abcdef") == kPairKeyChars) {
+            Copy(reply.key, sizeof(reply.key), key);
+        }
+    } else if (std::strcmp(type, "wifi_paired") == 0) {
+        reply.kind = WifiReply::Kind::kPaired;
+    } else if (std::strcmp(type, "wifi_error") == 0) {
+        reply.kind = WifiReply::Kind::kError;
+        Copy(reply.reason, sizeof(reply.reason), Text(r, "reason"));
+    } else {
+        return false;
+    }
+    if (s_wifi_listener != nullptr) {
+        s_wifi_listener(reply);
+    }
+    Wipe(reply.password, sizeof(reply.password));
+    Wipe(reply.key, sizeof(reply.key));
+    return true;
+}
+
 // A record's `limit`: the window whose limit ended a turn, `unknown` until the bridge has read which; none when absent.
 model::Limit LimitOf(const cJSON *r)
 {
@@ -278,6 +354,8 @@ bool Apply(const cJSON *r)
         SayHello();            // the bridge has just opened the port: the deck says it listens, and the bridge sends everything
     } else if (std::strcmp(type, "ack") == 0) {
         ApplyAck(r);
+    } else if (std::strncmp(type, "wifi", 4) == 0) {
+        return ApplyWifi(r, type);
     } else if (std::strcmp(type, "ping") != 0) {
         return false;
     }
@@ -362,6 +440,13 @@ bool Take(const char *line, size_t len)
         return false;
     }
     const bool known = Apply(r);
+    // A Wi-Fi record's password and key also sit in the parse tree, which cJSON frees unwiped: wiped here first.
+    for (const char *secret : {"password", "key"}) {
+        cJSON *v = cJSON_GetObjectItemCaseSensitive(r, secret);
+        if (cJSON_IsString(v) && v->valuestring != nullptr) {
+            Wipe(v->valuestring, std::strlen(v->valuestring));
+        }
+    }
     cJSON_Delete(r);
     if (known) {
         s_link.heard_ms = lv_tick_get();
@@ -403,6 +488,40 @@ bool Use()
 bool Up()
 {
     return s_link.up;
+}
+
+void SetWifiListener(WifiFn listener)
+{
+    s_wifi_listener = listener;
+}
+
+bool WifiJoin(const char *const *names, const int8_t *rssi, const bool *secure, size_t count)
+{
+    count = std::min(count, kMaxWifiScan);
+    cJSON *r = cJSON_CreateObject();
+    cJSON *n = cJSON_AddArrayToObject(r, "names");
+    cJSON *s = cJSON_AddArrayToObject(r, "rssi");
+    cJSON *k = cJSON_AddArrayToObject(r, "secure");
+    if (r == nullptr || n == nullptr || s == nullptr || k == nullptr || cJSON_AddStringToObject(r, "type", "wifi_join") == nullptr) {
+        cJSON_Delete(r);
+        return false;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        cJSON_AddItemToArray(n, cJSON_CreateString(names[i]));
+        cJSON_AddItemToArray(s, cJSON_CreateNumber(rssi[i]));
+        cJSON_AddItemToArray(k, cJSON_CreateBool(secure[i]));
+    }
+    return SendRecord(r);
+}
+
+bool WifiPick(const char *name)
+{
+    cJSON *r = cJSON_CreateObject();
+    if (r == nullptr || cJSON_AddStringToObject(r, "type", "wifi_pick") == nullptr || cJSON_AddStringToObject(r, "name", name) == nullptr) {
+        cJSON_Delete(r);
+        return false;
+    }
+    return SendRecord(r);
 }
 
 }  // namespace agent_deck::link

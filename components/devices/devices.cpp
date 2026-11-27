@@ -361,6 +361,11 @@ esp_err_t ReadMotion(Motion *out)
     return ESP_OK;
 }
 
+bool UsbPresent()
+{
+    return board::UsbPresent();
+}
+
 esp_err_t ReadBattery(Battery *out)
 {
     ESP_RETURN_ON_FALSE(s_present.gauge && out != nullptr, ESP_ERR_INVALID_STATE, kTag, "gauge");

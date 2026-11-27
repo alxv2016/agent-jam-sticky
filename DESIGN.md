@@ -1375,10 +1375,14 @@ serves, reached and used by the keys and by touch.
   status bar's title is `label`; the band's news is `caption`.
 - **Button** — the action button (black, one per screen, `button-action`), the outline button (`button-outline`), the
   tonal button (the light dither, black words, `button-tonal`) for a second action that is not Cancel, and the ghost
-  button (words alone, `button-ghost`) for a third. A compact button is any of them as wide as its words. The standard one is `spacing.button-width` wide, `rounded.lg`, with a `spacing.stroke.default` edge reserved on every variant so none changes size. Its padding is `spacing.md` either side, inside the edge, in any button of a set width. In a compact one it is `spacing.lg`. Back in words, alone at a footer's left — the settings', the hardware test's — is the outline
+  button (words alone, `button-ghost`), which reads as a link. **A screen holds two boxed buttons at most** (the person,
+  2026-11-27: "there should never be 3 buttons on screen"). A third option is the ghost button, a link with no box, or a
+  small chip (`chip-small`) in the content's body under the words it acts on. It is never a third boxed button beside the
+  two or over them. The onboarding carousel's three slots (Back, Skip, Next) break it until its Skip is drafted as a ghost
+  button, and the footer thirds' widths below serve only those slots. A compact button is any of them as wide as its words. The standard one is `spacing.button-width` wide, `rounded.lg`, with a `spacing.stroke.default` edge reserved on every variant so none changes size. Its padding is `spacing.md` either side, inside the edge, in any button of a set width. In a compact one it is `spacing.lg`. Back in words, alone at a footer's left — the settings', the hardware test's — is the outline
   button `spacing.button-back` wide. The words are centred and are never clipped. A half button's ten characters (180 px) are
-  wider than the 170 px its padding leaves, so they sit over the padding, 11 px from the edge. A third's six (108 px)
-  sit over 95 px, 9 or 10 px from it. A destructive action is the action button: its words and its dialog carry the danger, never a colour. A button may have a glyph before its words. The glyph is `spacing.icon` of art, its ink then `spacing.md` of white from the first letter, and the glyph and the words are centred as one group in the words' colour. A half button holds 7
+  wider than the 170 px its padding leaves, so they sit over the padding, 11 px from the edge. A footer third's six
+  (108 px) sit over 95 px, 9 or 10 px from it. A destructive action is the action button: its words and its dialog carry the danger, never a colour. A button may have a glyph before its words. The glyph is `spacing.icon` of art, its ink then `spacing.md` of white from the first letter, and the glyph and the words are centred as one group in the words' colour. A half button holds 7
   characters beside one (a glyph of 28 px, 16, and 7 × 18 = 170 px) and a full-width button 19. A footer third holds
   none, so it takes the word alone or an icon button. The glyphs beside words are Record (the microphone), Play, Back (the arrow), Save (the check) and Retry (the refresh). One glyph means one thing everywhere. The icon button is a
   square of `spacing.target` with a glyph and no words, in the button's four variants. The toggle icon button is a

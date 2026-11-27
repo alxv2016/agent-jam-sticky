@@ -121,16 +121,23 @@ void TestWrite()
     std::fflush(stdout);
     dup2(file, fileno(stdout));
     const bool wrote = uart_line::WriteLine("@deck 12345678 {}", 17);
+    // Past kStackWrite the line is built on the heap: a Wi-Fi scan's, and the longest the cable takes.
+    const std::string mid(600, 'm');
+    const std::string longest(uart_line::kMaxWrite, 'l');
+    const bool wrote_mid = uart_line::WriteLine(mid.c_str(), mid.size());
+    const bool wrote_longest = uart_line::WriteLine(longest.c_str(), longest.size());
     const bool too_long = uart_line::WriteLine(std::string(uart_line::kMaxWrite + 1, 'w').c_str(), uart_line::kMaxWrite + 1);
     std::fflush(stdout);
     dup2(saved, fileno(stdout));
     close(saved);
-    char got[64] = {};
-    const ssize_t n = pread(file, got, sizeof(got) - 1, 0);
+    std::string got(18 + mid.size() + 1 + longest.size() + 1 + 64, '\0');
+    const ssize_t n = pread(file, got.data(), got.size(), 0);
     close(file);
     unlink(path);
-    Check(wrote && n == 18 && std::string(got, 18) == "@deck 12345678 {}\n", "a line goes out with its line end");
-    Check(!too_long, "a line past kMaxWrite is refused, nothing written");
+    Check(wrote && got.substr(0, 18) == "@deck 12345678 {}\n", "a line goes out with its line end");
+    Check(wrote_mid && got.substr(18, mid.size() + 1) == mid + "\n", "a 600 B line, built on the heap, goes out whole with its line end");
+    Check(wrote_longest && got.substr(18 + mid.size() + 1, longest.size() + 1) == longest + "\n", "a line of exactly kMaxWrite goes out whole");
+    Check(!too_long && n == static_cast<ssize_t>(18 + mid.size() + 1 + longest.size() + 1), "a line past kMaxWrite is refused, nothing written");
 }
 
 }  // namespace

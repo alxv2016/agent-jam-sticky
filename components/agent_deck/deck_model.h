@@ -173,6 +173,9 @@ uint32_t AgentReceivedMs(uint16_t id);
 const Usage &GetUsage();
 bool UsageKnown();                         // a usage record has arrived
 bool LinkUp();
+// The USB cable in, from the board: with it and no link, the bridge is not running on the Mac.
+bool CablePlugged();
+void SetCablePlugged(bool plugged);
 
 size_t QueueCount();
 const Item *QueueAt(size_t index);         // in arrival order, the oldest first
@@ -226,13 +229,17 @@ inline constexpr size_t kMaxNetworks = 8;
 inline constexpr size_t kMaxFacts = 6;
 enum class WifiStage : uint8_t {
     kNotJoined,  // not connected: Connect asks the Mac for its network
+    kSaved,      // a network kept, not joined: Connect rejoins it, the Mac not asked
+    kAsking,     // step 1 of 3: the bridge and the Mac's admin prompt
     kChoosing,   // the Mac's networks, to pick one
     kJoining,    // step 2 of 3
-    kFailed,     // a step failed: `failure` says which
+    kFailed,     // a step failed: `failure` says which, `failed_step` where
     kPaired,     // the third step done: Done
     kJoined,     // the network and its facts
 };
-enum class WifiFailure : uint8_t { kWrongPassword };  // the second step; the deck's other failures come with the link
+// Why a step failed (STICKY_AGENT_DECK §4.8): the Mac's step — none of its networks in reach, its prompt closed, no password kept, no answer — or the
+// network's — out of reach, or its password refused.
+enum class WifiFailure : uint8_t { kNotInReach, kPromptCancelled, kNoPassword, kWrongPassword, kNoAnswer };
 struct Network {
     char name[kSsidChars + 1] = {};
     bool locked = false;
@@ -245,6 +252,8 @@ struct Fact {
 struct Wifi {
     WifiStage stage = WifiStage::kNotJoined;
     WifiFailure failure = WifiFailure::kWrongPassword;
+    int failed_step = 1;  // the step bar's failed segment: 0 the Mac, 1 the network
+    bool rejoin = false;  // a saved network's own join failed: its Retry needs no Mac, so no cable
     Network network;  // the one joined, being joined, paired or failed
     std::array<Network, kMaxNetworks> networks{};
     size_t network_count = 0;

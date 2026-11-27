@@ -46,3 +46,13 @@ CONFIG_FATFS_LFN_HEAP=y
 
 # The CPU at 240 MHz: LVGL's render and the frame's packing and encoding run on it before every refresh.
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+# Wi-Fi for the agent deck (STICKY_AGENT_DECK §12), as the agent deck sets it. The Wi-Fi library's hot paths run from flash,
+# not IRAM: on the S3 IRAM is cut from the same SRAM as the heap, so its ~18 KB of Wi-Fi code comes back as internal heap for
+# the radio. The deck's link is a few lines a second; the throughput these buy goes unused.
+CONFIG_ESP_WIFI_IRAM_OPT=n
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+# 6 static RX buffers, not 10, about 1.6 KB of internal RAM each, held from esp_wifi_init(): equal to the RX block ack window,
+# as the option's help asks; the dynamic RX buffers still take bursts.
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6
+CONFIG_ESP_WIFI_RX_BA_WIN=6

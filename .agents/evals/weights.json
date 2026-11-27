@@ -4,27 +4,27 @@
     "ui-designer": {
       "hierarchy": {
         "label": "Hierarchy, type pairing",
-        "weight": 17.5
+        "weight": 16.2
       },
       "spacing": {
         "label": "Spacing rhythm, grouping",
-        "weight": 17.3
+        "weight": 16.1
       },
       "consistency": {
         "label": "Consistency across screens",
-        "weight": 25.9
+        "weight": 31.1
       },
       "balance": {
         "label": "Balance, alignment, white space",
-        "weight": 13.1
+        "weight": 12.2
       },
       "state": {
         "label": "Clarity of state and feedback",
-        "weight": 13.1
+        "weight": 12.2
       },
       "medium": {
         "label": "Fit to the medium: e-ink cost, ghosting",
-        "weight": 13.1
+        "weight": 12.2
       }
     },
     "ux-designer": {
@@ -162,6 +162,23 @@
         "balance": 13.1,
         "state": 13.1,
         "medium": 13.1
+      }
+    },
+    {
+      "at": "2026-11-27T07:47:56",
+      "judge": "ui-designer",
+      "dimension": "consistency",
+      "from": 25.9,
+      "to": 31.1,
+      "why": "taste miss",
+      "words": "there should never be 3 buttons on screen, a third option would always be a link style button or a smaller style chip within the body of the content. Forget should be be a chip under the content description \"Saved, not connected\"",
+      "weights": {
+        "hierarchy": 16.2,
+        "spacing": 16.1,
+        "consistency": 31.1,
+        "balance": 12.2,
+        "state": 12.2,
+        "medium": 12.2
       }
     }
   ]

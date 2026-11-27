@@ -322,6 +322,19 @@ inline constexpr const char *kTimeZonePosix[model::kTimeZones] = {
     "AWST-8",
 };
 
+// The zone whose clock asks China's own time server, which the network there reaches (STICKY_AGENT_DECK §12); every other zone asks
+// kTimeServer. As the agent deck's.
+inline constexpr int kTimeZoneChina = 11;
+inline constexpr const char *kTimeServer = "time.windows.com";
+inline constexpr const char *kTimeServerChina = "ntp.aliyun.com";
+
+// A network's bars, 1 to 3, from its signal in dBm: 3 from -60, 2 from -75, else 1 — the agent deck's cut-offs (STICKY_AGENT_DECK §12).
+// A network the deck has no reading of shows 0.
+inline constexpr uint8_t SignalBars(int rssi)
+{
+    return rssi >= -60 ? 3 : rssi >= -75 ? 2 : 1;
+}
+
 // The Battery row's value: the word and the percent, `Charging \xE2\x80\xA2 62%` on the charger, `Charged \xE2\x80\xA2 84%` off it from 80 %
 // (the board cannot tell a full cell), then the deck's own `On battery` and `Low battery` (under 20 %); `--%` before the first reading.
 inline void FormatBattery(char *out, size_t size, int percent, bool charging)

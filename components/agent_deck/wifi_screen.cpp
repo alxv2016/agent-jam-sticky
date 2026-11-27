@@ -77,11 +77,18 @@ public:
     }
 
 private:
-    // What the page shows: the stage, the switch and the networks, so a change to any rebuilds it.
+    // What the page shows: the stage, the switch and the networks, so a change to any rebuilds it. The cable and the bridge only where the
+    // stage reads them — Not connected, and a failure the Mac must retry — so a cable pulled leaves a list's page and the focus elsewhere.
     std::string Signature() const
     {
         const model::Wifi &w = model::GetWifi();
         std::string s = std::to_string(static_cast<int>(w.stage)) + (model::WifiOn() ? "1" : "0") + w.network.name;
+        if (w.stage == WifiStage::kFailed) {
+            s += std::to_string(static_cast<int>(w.failure)) + std::to_string(w.failed_step) + (w.rejoin ? "r" : "m");
+        }
+        if (model::WifiOn() && (w.stage == WifiStage::kNotJoined || (w.stage == WifiStage::kFailed && !w.rejoin))) {
+            s += model::LinkUp() ? "b" : model::CablePlugged() ? "c" : "n";  // as CableWords() reads them
+        }
         for (size_t i = 0; i < w.network_count; ++i) {
             s += w.networks[i].name;
         }
@@ -161,21 +168,115 @@ private:
         return b;
     }
 
-    // Not connected, or Wi-Fi off: the status, then Back | Connect — Connect out of reach while Wi-Fi is off.
+    // What Connect or Retry waits for when the bridge is not on the cable: the cable, or the bridge on the Mac; nullptr when it is there.
+    static const char *CableWords(bool retry)
+    {
+        if (model::LinkUp()) {
+            return nullptr;
+        }
+        if (!model::CablePlugged()) {
+            return retry ? "Plug the deck into your Mac to retry." : "Plug the deck into your Mac to connect.";
+        }
+        return retry ? "Start the bridge on your Mac to retry." : "Start the bridge on your Mac to connect.";
+    }
+
+    // Not connected, or Wi-Fi off: the status, then Back | Connect — Connect out of reach while Wi-Fi is off or the bridge is not on the cable.
     void BuildNotJoined()
     {
         lv_obj_t *l = nullptr, *r = nullptr;
         Heading("Wi-Fi", nullptr);
         lv_obj_t *col = Middle();
-        if (model::WifiOn()) {
-            widgets::MakeStackedStatusBlock(col, "Not connected", "Connect asks your Mac for its network.", widgets::StatusMark::kWifi);
-        } else {
+        const char *cable = CableWords(false);
+        if (!model::WifiOn()) {
             widgets::MakeStackedStatusBlock(col, "Wi-Fi off", "Turn Wi-Fi on in Settings to connect.", widgets::StatusMark::kWifi);
+        } else if (cable != nullptr) {
+            widgets::MakeStackedStatusBlock(col, "Not connected", cable, widgets::StatusMark::kLinkOff);
+        } else {
+            widgets::MakeStackedStatusBlock(col, "Not connected", "Connect asks your Mac for its network.", widgets::StatusMark::kWifi);
         }
         CentreMiddle(col);
         Halves("Back", ButtonVariant::kOutline, OnBack, "Connect", ButtonVariant::kAction, OnConnect, &l, &r);
-        if (!model::WifiOn()) {
+        if (!model::WifiOn() || cable != nullptr) {
             lv_obj_add_state(r, LV_STATE_DISABLED);  // never reached: Back is the walk's one stop
+            primary_ = l;
+        } else {
+            primary_ = r;
+        }
+    }
+
+    // A network kept, not joined, laid out as the Mac's networks are: `Wi-Fi` and `Saved, not connected.` in quiet words, the network a card
+    // at the list's place — OK on it opens the joined page's Forget dialog, so the page holds two buttons (DESIGN → Components → The kit →
+    // Button) — then Back | Connect. Connect rejoins it from the deck alone, the Mac not asked. No signal is known until it joins.
+    void BuildSaved()
+    {
+        const model::Wifi &w = model::GetWifi();
+        lv_obj_t *col = Heading("Wi-Fi", "Saved, not connected.");
+        const widgets::ListView list = widgets::MakeListView(ListHost(col, dt::kSpacingLg), kRowsChosen, dt::kSpacingListRowHeight);
+        list_ = list;
+        lv_obj_t *net = widgets::MakeNetworkRow(list.root, w.network.name, w.network.locked, 0, widgets::NetworkState::kRest,
+                                                widgets::NetworkLook::kInverted, widgets::NetworkName::kStepped,
+                                                widgets::MarqueeKey(kScopeWifi, 0, 2));
+        CardFace(net);
+        widgets::SetNetworkRow(net, w.network.locked, 0, widgets::NetworkState::kRest);
+        lv_obj_add_event_cb(net, OnNetwork, LV_EVENT_CLICKED, this);
+        widgets::UpdateListView(list);
+        lv_obj_t *l = nullptr, *r = nullptr;
+        Halves("Back", ButtonVariant::kOutline, OnBack, "Connect", ButtonVariant::kAction, OnConnect, &l, &r);
+        primary_ = r;
+    }
+
+    // The Mac asked: step 1 of 3, then Cancel.
+    void BuildAsking()
+    {
+        Heading("Wi-Fi", nullptr);
+        lv_obj_t *col = Middle();
+        Words(col, Type::kCaption, "Step 1 of 3");
+        MarginTop(Words(col, Type::kTitle, "Check your Mac"), dt::kSpacingXs);
+        MarginTop(Quiet(col, "Type your Mac password into its prompt.", Fit::kWrap), dt::kSpacingXs);
+        StepBar(col, 0, widgets::StepState::kRunning, dt::kSpacingLg);
+        CentreMiddle(col);
+        primary_ = Centred("Cancel", ButtonVariant::kOutline, OnCancel);
+    }
+
+    // A step failed: what failed and why, the step bar with that step failed, Cancel | Retry — Retry out of reach while the bridge is not on
+    // the cable, but for a saved network's own join, which needs neither.
+    void BuildFailed(const model::Wifi &w)
+    {
+        struct Says {
+            const char *head;
+            const char *line;
+            const char *rejoin;  // a saved network's own join: the Mac left out
+            widgets::StatusMark mark;
+        };
+        Says says{};
+        switch (w.failure) {
+        case model::WifiFailure::kNotInReach:
+            says = {"Network not found", "Your Mac's network is out of reach or 5 GHz.", "The saved network is out of reach or 5 GHz.", widgets::StatusMark::kWifi};
+            break;
+        case model::WifiFailure::kPromptCancelled:
+            says = {"Cancelled on Mac", "The prompt on your Mac was closed.", nullptr, widgets::StatusMark::kLinkOff};
+            break;
+        case model::WifiFailure::kNoPassword:
+            says = {"No saved password", "Your Mac keeps no password for it.", nullptr, widgets::StatusMark::kLinkOff};
+            break;
+        case model::WifiFailure::kWrongPassword:
+            says = {"Wrong password", "The network refused your Mac's password.", "The network refused the saved password.", widgets::StatusMark::kWifi};
+            break;
+        case model::WifiFailure::kNoAnswer:
+            says = {"No answer", "Your Mac did not answer in time.", nullptr, widgets::StatusMark::kLinkOff};
+            break;
+        }
+        const char *cable = w.rejoin ? nullptr : CableWords(true);
+        const char *line = w.rejoin && says.rejoin != nullptr ? says.rejoin : cable != nullptr ? cable : says.line;
+        Heading("Wi-Fi", nullptr);
+        lv_obj_t *col = Middle();
+        widgets::MakeStackedStatusBlock(col, says.head, line, cable != nullptr ? widgets::StatusMark::kLinkOff : says.mark);
+        StepBar(col, w.failed_step, widgets::StepState::kFailed, dt::kSpacingXl);
+        CentreMiddle(col);
+        lv_obj_t *l = nullptr, *r = nullptr;
+        Halves("Cancel", ButtonVariant::kOutline, OnCancel, "Retry", ButtonVariant::kAction, OnRetry, &l, &r);
+        if (cable != nullptr) {
+            lv_obj_add_state(r, LV_STATE_DISABLED);
             primary_ = l;
         } else {
             primary_ = r;
@@ -208,22 +309,14 @@ private:
         ui::LetRingOut(body_);
         const model::Wifi &w = model::GetWifi();
         stage_ = model::WifiOn() ? w.stage : WifiStage::kNotJoined;
-        lv_obj_t *l = nullptr, *r = nullptr;
         switch (stage_) {
         case WifiStage::kJoined: BuildJoined(); break;
         case WifiStage::kNotJoined: BuildNotJoined(); break;
         case WifiStage::kChoosing: BuildChoosing(); break;
         case WifiStage::kJoining: BuildJoining(w); break;
-        case WifiStage::kFailed: {
-            Heading("Wi-Fi", nullptr);
-            lv_obj_t *col = Middle();
-            widgets::MakeStackedStatusBlock(col, "Wrong password", "The network refused your Mac's password.", widgets::StatusMark::kWifi);
-            StepBar(col, 1, widgets::StepState::kFailed, dt::kSpacingXl);
-            CentreMiddle(col);
-            Halves("Cancel", ButtonVariant::kOutline, OnCancel, "Retry", ButtonVariant::kAction, OnRetry, &l, &r);
-            primary_ = r;
-            break;
-        }
+        case WifiStage::kSaved: BuildSaved(); break;
+        case WifiStage::kAsking: BuildAsking(); break;
+        case WifiStage::kFailed: BuildFailed(w); break;
         case WifiStage::kPaired: {
             Heading("Wi-Fi", nullptr);
             lv_obj_t *col = Middle();
@@ -318,6 +411,7 @@ private:
     {
         Wifi *self = static_cast<Wifi *>(user);
         switch (self->stage_) {
+        case WifiStage::kAsking:
         case WifiStage::kChoosing:
         case WifiStage::kJoining:
         case WifiStage::kFailed:
@@ -335,7 +429,8 @@ private:
     static void OnModel(const model::Change &change, void *user)
     {
         Wifi *self = static_cast<Wifi *>(user);
-        if ((change.event == model::Event::kWifi || change.event == model::Event::kSettings) && self->Signature() != self->built_) {
+        if ((change.event == model::Event::kWifi || change.event == model::Event::kSettings || change.event == model::Event::kLink) &&
+            self->Signature() != self->built_) {
             self->Rebuild(true);
         }
     }

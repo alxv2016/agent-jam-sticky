@@ -8,6 +8,8 @@
 
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "lvgl_display.h"
 #include "router_internal.h"
 
@@ -77,11 +79,13 @@ void Retire(Entry &&entry)
     lv_obj_delete_async(root);
 }  // the Screen with `screen`
 
+// On LVGL's task: the internal RAM, and the least of LVGL's stack ever left unused (lvgl_display::kTaskStackBytes).
 void LogHeap(size_t depth)
 {
-    ESP_LOGI(kTag, "push to depth %u: internal RAM %u bytes free, largest block %u", static_cast<unsigned>(depth),
-             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
-             static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
+    ESP_LOGI(kTag, "push to depth %u: internal RAM %u bytes free, largest block %u; LVGL's stack %u of %u bytes never used",
+             static_cast<unsigned>(depth), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+             static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
+             static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), static_cast<unsigned>(lvgl_display::kTaskStackBytes));
 }
 
 // Makes the root and the group, binds the group — so the controls OnCreate makes join it — and builds the screen. The root

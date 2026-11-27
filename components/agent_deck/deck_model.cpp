@@ -22,6 +22,7 @@ uint32_t s_seq = 0;
 Usage s_usage;
 bool s_usage_known = false;
 bool s_link = false;
+bool s_cable = true;
 bool s_sound = true;
 int s_auto_sleep = kAutoSleepStart;
 int s_zone = 0;
@@ -604,6 +605,15 @@ void StandbyTick()
 void SetConnectListener(ConnectFn listener)
 {
     s_connect_listener = listener;
+}
+
+bool CablePlugged() { return s_cable; }
+void SetCablePlugged(bool plugged)
+{
+    if (s_cable != plugged) {
+        s_cable = plugged;
+        Tell({Event::kLink});
+    }
 }
 
 }  // namespace agent_deck::model

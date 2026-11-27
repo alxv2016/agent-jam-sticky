@@ -16,6 +16,11 @@
 
 namespace lvgl_display {
 
+// LVGL's task's stack, in internal RAM, as a flash write needs (STICKY_AGENT_DECK §11.2). Drawing a frame recurses once per level of
+// the object tree, and a label's glyphs at the bottom take the most: the agent deck's Wi-Fi page, its network card in a list, overflowed
+// 8 KB (STICKY_AGENT_DECK §8.1). The router logs what is left of it at each push.
+inline constexpr uint32_t kTaskStackBytes = 12 * 1024;
+
 // Starts LVGL's task and tick, the display on the panel, the touch panel and the buttons, then builds the first screen
 // with `first_screen` under the same lock — ui's start belongs there — and draws it as one full refresh. `touch_ok` is false when the GT911 did not
 // answer: the buttons still work.

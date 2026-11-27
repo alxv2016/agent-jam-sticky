@@ -12,4 +12,4 @@ idf_component_register(SRCS "router.cpp"
                             "status.cpp"
                        INCLUDE_DIRS "include"
                        REQUIRES lvgl__lvgl esp_common
-                       PRIV_REQUIRES design_tokens lvgl_display heap log)
+                       PRIV_REQUIRES design_tokens lvgl_display freertos heap log)

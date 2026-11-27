@@ -10,7 +10,7 @@ esp_err_t Start(const board::Display &display, bool *touch_ok, void (*first_scre
 {
     // esp_lvgl_port runs LVGL's task, tick and lock; the display and inputs are ours, since it has no e-paper path.
     lvgl_port_cfg_t port = ESP_LVGL_PORT_INIT_CONFIG();
-    port.task_stack = 8192;  // the flush packs and sends the frame on this task
+    port.task_stack = kTaskStackBytes;  // the frame is drawn, packed and sent on this task
     ESP_RETURN_ON_ERROR(lvgl_port_init(&port), "lvgl_display", "LVGL port");
 
     if (!Lock()) {
