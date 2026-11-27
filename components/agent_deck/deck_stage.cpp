@@ -1,7 +1,10 @@
 #include "deck_stage.h"
 
+#include <iterator>
+
 #include "deck_ui.h"
 #include "design_tokens.h"
+#include "lvgl_display.h"
 
 namespace agent_deck {
 namespace {
@@ -16,6 +19,8 @@ void Stage::Build(lv_obj_t *parent, int32_t x, int32_t y, int32_t cell)
     mascot_ = widgets::make_mascot(parent, cell);
     router::Hold(&alive_, mascot_.root);
     lv_obj_set_pos(mascot_.root, x, y);
+    place_ = {x, y};
+    drift_phase_ = 0;
     voice_.Attach(mascot_);
     play_ = widgets::mascot_play(widgets::MascotMove::kRest, lv_tick_get());
 }
@@ -83,10 +88,28 @@ void Stage::OnLook(lv_timer_t *t)
     const uint32_t now = lv_tick_get();
     if (stage->rest_pending_ && lv_tick_diff(now, stage->rest_at_) < (1u << 31)) {
         stage->rest_pending_ = false;
+        stage->move_ = widgets::MascotMove::kRest;  // at rest: back in its place, no drift
         widgets::ask_mascot(stage->play_, widgets::MascotMove::kRest, now);
         widgets::play_mascot(stage->mascot_, stage->play_);
     }
+    // The drift (layout::kMascotDrift): stepped with the dither's phase while a move plays — the step can cost one more partial
+    // after a full, as it lands between the move's frames; a mascot at rest goes back to its place and stays, so a still page is
+    // sent nothing.
+    widgets::MascotMove shown = widgets::MascotMove::kRest;  // the move the widget plays now: a hello ended by itself is rest
+    uint32_t shown_since = 0;
+    const bool moving = stage->move_ != widgets::MascotMove::kRest && stage->alive_ != nullptr &&
+                        widgets::mascot_move_now(stage->mascot_, &shown, &shown_since) && shown != widgets::MascotMove::kRest;
+    const int phase = moving ? lvgl_display::DitherPhase() : 0;
+    if (phase != stage->drift_phase_ && stage->alive_ != nullptr && phase >= 0 && phase < static_cast<int>(std::size(layout::kMascotDrift))) {
+        stage->Drift(phase);
+    }
     stage->voice_.Listen(stage->mascot_, now);
+}
+
+void Stage::Drift(int phase)
+{
+    drift_phase_ = phase;
+    lv_obj_set_pos(mascot_.root, place_.x + layout::kMascotDrift[phase].x, place_.y + layout::kMascotDrift[phase].y);
 }
 
 void Stage::Start()
@@ -108,6 +131,7 @@ void Stage::Stop()
     }
     voice_.Stop(true, true);
     if (alive_ != nullptr) {
+        Drift(0);  // at rest, in its place
         widgets::play_mascot(mascot_, widgets::MascotMove::kRest);
     }
 }

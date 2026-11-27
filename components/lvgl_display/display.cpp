@@ -45,6 +45,7 @@ int64_t s_temperature_at_us = 0;
 epaper::Panel *s_panel = nullptr;
 lv_display_t *s_display = nullptr;
 uint8_t *s_render = nullptr;  // LVGL's L8 screen, portrait, always whole
+int s_dither_phase = 0;       // the dither patterns' shift: steps at each full refresh (glass_rules.h)
 uint8_t *s_mono = nullptr;    // the native frame, one bit a pixel, 1 = white, kept between frames
 uint8_t *s_gray = nullptr;    // the native frame, two bits a pixel, 0 = black … 3 = white
 uint8_t *s_sent = nullptr;    // the one-bit frame on the glass, to skip a partial that changes nothing
@@ -54,8 +55,8 @@ int64_t s_pack_us = 0;        // packing time across this frame's areas
 
 // The partial refresh's tuning, as named presets for each controller; the first is Seeed's.
 // SSD2677: the frame rate. On a V2.0 board the benchmark measured 75 Hz the same as the waveform's own rate (458 ms a
-// frame) and 85 Hz faster (408 ms), and 85 Hz showed no ghosting on the glass — so 85 Hz is its default
-// (STICKY_EPAPER_WAVEFORMS §4.1).
+// frame) and 85 Hz faster (408 ms); the waveform's own rate is its default, as 85 Hz's shorter drive printed a looping
+// move's pose in the glass (STICKY_EPAPER_WAVEFORMS §3.5, §4.1, §6).
 // SSD1677: the waveform kept between partials (about 3 ms a partial on a V1.0 board), or scans — InkBoy's method: each
 // changed pixel gets a budget of short scans toward its colour, delivered scan after scan until it is spent, while new
 // changes start at once (STICKY_EPAPER_WAVEFORMS §3.3, §3.5).
@@ -75,7 +76,9 @@ constexpr TuningPreset kTunings1677[] = {
     {"Scan 3 x 10", {0, true, 3, 10}},
     {"Scan 4 x 10", {0, true, 4, 10}},
 };
-constexpr int kDefaultTuning2677 = 2;  // 85 Hz
+// The waveform's own rate: 85 Hz's shorter drive, 368 ms against 415, left the mascot's dither a print of its working pose
+// after hours of the move (STICKY_EPAPER_WAVEFORMS §3.5, §6; the person, 2026-11-27).
+constexpr int kDefaultTuning2677 = 0;
 constexpr int kDefaultTuning1677 = 1;  // keep waveform: every frame a whole partial, no scans — the scan presets left
                                        // too much ghosting in use (the person's choice; STICKY_EPAPER_WAVEFORMS §3.5)
 const TuningPreset *s_tunings = kTunings1677;
@@ -325,7 +328,7 @@ void PackMono(const uint8_t *screen, const lv_area_t &a)
         // The glass's own pixel, for the dither: x along the frame's row is ny, the column's bit is nx.
         int frame_row = ny;
         for (int x = a.x1; x <= a.x2; ++x, cell += step * static_cast<int>(epaper::kMonoStride), frame_row += step) {
-            const bool white = OneBitWhite(row[x], nx, frame_row);
+            const bool white = OneBitWhite(row[x], nx, frame_row, s_dither_phase);
             *cell = white ? static_cast<uint8_t>(*cell | bit) : static_cast<uint8_t>(*cell & ~bit);
         }
     }
@@ -363,11 +366,13 @@ uint32_t ChangedPixels()
 
 void LogRefresh(const char *kind)
 {
-    ESP_LOGI(kTag, "%s refresh: %lu ms — render %lu, pack %lu, latch %lu, stream %lu, power on %lu, drive %lu (%s)",
+    // The waveform's temperature and the dither's phase with it: the drive follows the one, the pattern the other, and a print
+    // in the glass can be held up against both (STICKY_EPAPER_WAVEFORMS §6).
+    ESP_LOGI(kTag, "%s refresh: %lu ms — render %lu, pack %lu, latch %lu, stream %lu, power on %lu, drive %lu (%s, %d °C, phase %d)",
              kind, static_cast<unsigned long>(s_stats.last_ms), static_cast<unsigned long>(s_stats.render_ms),
              static_cast<unsigned long>(s_stats.pack_ms), static_cast<unsigned long>(s_stats.latch_ms),
              static_cast<unsigned long>(s_stats.stream_ms), static_cast<unsigned long>(s_stats.power_on_ms),
-             static_cast<unsigned long>(s_stats.drive_ms), s_tunings[s_tuning].name);
+             static_cast<unsigned long>(s_stats.drive_ms), s_tunings[s_tuning].name, s_stats.temperature_c, s_dither_phase);
 }
 
 // A small change by scans: the budgets start at once, and the flush waits for the next scan to finish, so the glass
@@ -530,6 +535,10 @@ void Send(lv_display_t *display, const uint8_t *screen)
     const int64_t t_send = esp_timer_get_time();
     if (mode == Refresh::kGray) {
         PackGray(screen);
+    } else if (mode == Refresh::kFull) {
+        // The whole frame drawn again: the dither steps to its next phase, the whole screen packed in it (glass_rules.h).
+        s_dither_phase = NextDitherPhase(s_dither_phase);
+        PackMono(screen, {0, 0, bc::kScreenWidth - 1, bc::kScreenHeight - 1});
     }
     s_stats.render_ms = s_render_start_us != 0 ? static_cast<uint32_t>((t_send - s_render_start_us) / 1000) : 0;
     s_stats.pack_ms = static_cast<uint32_t>((s_pack_us + esp_timer_get_time() - t_send) / 1000);
@@ -786,6 +795,11 @@ void SetPartialCounting(PartialCounting counting)
 void NoteTyping()
 {
     s_typed = true;
+}
+
+int DitherPhase()
+{
+    return s_dither_phase;
 }
 
 void RequestFull()

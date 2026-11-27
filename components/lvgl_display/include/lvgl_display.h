@@ -35,6 +35,9 @@ enum class Refresh : uint8_t { kNone, kPartial, kFull, kGray };
 
 // The next frame is drawn as a full refresh, then partials resume (STICKY_DESIGN_TOKENS §5).
 void RequestFull();
+// The dither's phase now, 0 to kDitherPhases - 1 (glass_rules.h), which each full refresh steps: a page can move what it redraws
+// most with it — the agent deck's mascot — so its edges fall on other pixels too (STICKY_DESIGN_TOKENS §4.1). On LVGL's task.
+int DitherPhase();
 // The next frame is drawn in four greys as a full refresh; the frame after it is a full one-bit refresh, since the
 // SSD1677's greyscale write leaves the driver's one-bit copy stale.
 void RequestGray();

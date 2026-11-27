@@ -224,9 +224,9 @@ Where it lives: `components/lvgl_display/display.cpp`.
 
 | Controller | Preset | What it sets | Default |
 | --- | --- | --- | --- |
-| SSD2677 | Waveform rate | Seeed's: the waveform's own rate (`0x30` = `0x08`) | |
+| SSD2677 | Waveform rate | Seeed's: the waveform's own rate (`0x30` = `0x08`) | Yes — the person's choice, 2026-11-27: at 85 Hz hours of the mascot's working move printed its pose in the glass, and this rate "seems to fix the issue" `[SEEN]` |
 | SSD2677 | 75 Hz | `0x30` = `0x04` for partials | |
-| SSD2677 | 85 Hz | `0x30` = `0x05` for partials | Yes — the fastest, no ghosting `[SEEN]` |
+| SSD2677 | 85 Hz | `0x30` = `0x05` for partials | No — the fastest, no ghosting over page changes, but its shorter drive printed a looping move's pose (§6) `[SEEN]` |
 | SSD1677 | Seeed | `0xFC` on every partial | |
 | SSD1677 | Keep waveform | `0xCC` after the first partial; every frame a whole partial, about 510 ms, never scans | Yes — the person's choice: the scans left too much ghosting in use `[SEEN]` |
 | SSD1677 | Scan 2 x 12 | Scans of 2 frames, a budget of 12 — ghosts over a dithered fill under a fast touch scroll or fast presses `[SEEN]` | No |
@@ -252,7 +252,7 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 
 ### 4.1 The V2.0 board (SSD2677)
 
-**A V2.0 refresh takes 1007–1050 ms full, 381–433 ms partial and 1237–1253 ms grey; the 85 Hz partial is the fastest at 408 ms a frame** `[MEAS]`.
+**A V2.0 refresh takes 1007–1050 ms full, 381–433 ms partial and 1237–1253 ms grey; the 85 Hz partial is the fastest at 408 ms a frame, the default waveform rate 458 ms** `[MEAS]`.
 
 | Refresh | Total | Drive | Frame of the animation | Source |
 | --- | --- | --- | --- | --- |
@@ -319,7 +319,7 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Our own drivers, `ssd1677` and `ssd2677`, behind one `epaper::Panel` | One image runs on both revisions; Seeed's sequences are kept command for command while the plumbing is ours | Seeed's driver as vendored — its frame took 113–124 ms to send against our 39 ms on a V2.0 board `[MEAS]`; its core reset the controller on every change of mode and compiled the UC8179 driver, whose opcodes burn the SSD2677's OTP `[SRC]` `[DS]` |
 | A new screen on the SSD1677 drawn in two partials, through white | The old page leaves no ghost, and the glass does not flash black as a full refresh does `[SEEN]` | One partial — the old page's ghost stays until the next full refresh `[SEEN]`; a full refresh for every new screen — clean, but about 1.6 s and a black flash each time `[MEAS]` |
 | Scans on the SSD1677, InkBoy's method | A change shows within one scan and every pixel still gets a full drive: 11.8 fps against 1.84 `[MEAS]` | One short pulse per frame — the pulse is all the drive a pixel gets, so a pixel that has not finished is never driven again; a forced temperature — the OTP holds no faster partial waveform (§4.2) |
-| No scans on the SSD2677 | Its datasheet documents no command to load a waveform; its undocumented commands include OTP programming `[DS]`. A frame rate and the partial window are its levers: 85 Hz is about 1.1 times faster than the waveform's own rate, 408 ms a frame against 458 (§4.1) `[D]` | Scans as on the SSD1677 — no command loads a waveform; a forced hotter temperature — no faster partial on Seeed's driver (§4.1) `[?]` |
+| No scans on the SSD2677 | Its datasheet documents no command to load a waveform; its undocumented commands include OTP programming `[DS]`. A frame rate and the partial window are its levers: 85 Hz is about 1.1 times faster than the waveform's own rate, 408 ms a frame against 458 (§4.1) — and printed a looping move, so the waveform's rate is the default (§3.5) `[D]` | Scans as on the SSD1677 — no command loads a waveform; a forced hotter temperature — no faster partial on Seeed's driver (§4.1) `[?]` |
 | A budget in one direction per change, equal both ways | No net charge on a pixel that goes and comes back | Pushing unchanged pixels to re-saturate them — always the same direction, so charge builds |
 | Scans only for changes of at most 15 % of the pixels | A new screen is drawn the whole way at once by the OTP's waveform | Scans for everything — a whole screen's change would need the same 12 scans with nothing to gain |
 | The full refresh after 150 scan frames waits for a 2 s pause | Motion is never interrupted by a full refresh — about 1.6 s on a V1.0 board `[D]` | The 20-partials rule counted per scan frame — a full refresh every 2 s of animation `[D]` |
@@ -351,6 +351,11 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
   V1.0 the print stays under scans up to 4 x 15. It stays under clumped dithers and a shaken pass at 3.3–4.4 fps. A
   clean-up at each pause clears it only at rest. Solid greys clear it but lose the hands. All seen 2026-11-25
   `[SEEN]` → the mascot page keeps the kept waveform, 1.84 fps (§3.5). None of those drives is in the firmware.
+- **After hours of one move, the mascot's body keeps a print of a pose through full refreshes and a power-off, on both
+  boards** → its dither's pixels retain the pose `[SEEN]`; on the V2.0, 85 Hz's shorter partial drove them → the waveform's own
+  rate is the V2.0's default (§3.5); each full refresh shifts the dither's phase, so no pixel is
+  always a lone one, and the moving mascot drifts a pixel with it (STICKY_DESIGN_TOKENS §4.1); `clean [n]`, or
+  `clean [n] dither` on the console (`hw_test.cpp`). Not the temperature: 27.7 °C, the OTP's 25 °C partial (§2).
 - **The board's screenshot is clean but the glass is not** → `tests/bench/screenshot.py` sends the frame the firmware
   asked for, not the ink → judge the glass by eye or photograph `[FW]`.
 
@@ -371,4 +376,7 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Ghosting after many scan frames before the full refresh at 150 | Open | A long animation on a V1.0 board, then the glass checked before the full refresh |
 | Scans 2 x 12 at 124 ms a frame in one benchmark on LVGL 9.6.0, against the 85 ms of §4.2 — scans 3 x 10 gave 107 and 108 ms in two runs `[MEAS]` | Open | The benchmark run three times on a V1.0 board at room temperature |
 | The scans below 15 °C and above 35 °C — the window is a guess, not a measurement | Open | The scans judged on the glass in the cold and the heat |
+| Whether any clean clears the print hours of one move left (§6) — on the V2.0 at 27.7 °C, 10 black and white cycles made it fainter and 40 more changed nothing; with the dither's phase shift and `clean 10 dither` it is "very very faint", and 28 more dither cycles over all four phases "help but very little" (the person, 2026-11-27) `[SEEN]` | Open | The dither clean judged on the V2.0, both run on the V1.0, and the print looked at after days off |
+| Whether the waveform's own rate (now the V2.0's default, §3.5) keeps a print from forming over a day of live data — the person, minutes after `speed 0`: "this seems to fix the issue" | Open | A day of live data on the V2.0, the log's °C and phase beside it |
+| Whether the dither's phase shift and the mascot's drift (§6) keep a new print from forming under hours of one move | Open | A day of live data on a cleaned board, the off frame judged on the glass |
 | The panel's life under scans | Open | A long run on a V1.0 board, the glass checked against a fresh full refresh |

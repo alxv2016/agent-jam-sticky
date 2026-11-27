@@ -84,6 +84,33 @@ void TestThreshold()
     Check(WhiteInCell(0xFF) == 16, "white draws white");
     Check(WhiteInCell(0xC0) == 16 && WhiteInCell(0xC3) == 16, "the codes beside the sparse ones threshold to white");
     Check(!OneBitWhite(127, 0, 0) && OneBitWhite(128, 0, 0), "the threshold sits at 128");
+
+    // The phase: each step a new corner of the two-by-two block for the dark dither's white pixel and the light dither's black one,
+    // so over the four phases every pixel of a dark fill is white once and every pixel of a light fill black once.
+    Check(NextDitherPhase(kDitherPhases - 1) == 0, "the phase comes back round after four");
+    for (int column = 0; column < 8; ++column) {
+        for (int row = 0; row < 8; ++row) {
+            int dark_white = 0, light_black = 0;
+            for (int phase = 0; phase < kDitherPhases; ++phase) {
+                dark_white += OneBitWhite(kDitherDark, column, row, phase) ? 1 : 0;
+                light_black += OneBitWhite(kDitherLight, column, row, phase) ? 0 : 1;
+            }
+            Check(dark_white == 1 && light_black == 1, "over four phases each pixel takes the dark dither's white and the light one's black once");
+        }
+    }
+    Check(OneBitWhite(kDitherDark, 1, 1, 0) == OneBitWhite(kDitherDark, 1, 1), "phase 0 is the pattern itself");
+    for (int phase = 0; phase < kDitherPhases; ++phase) {
+        for (const uint8_t sparse : {kDitherEighth, kDitherSixteenth}) {
+            bool inside = true;
+            for (int column = 0; column < 8; ++column) {
+                for (int row = 0; row < 8; ++row) {
+                    inside = inside && (OneBitWhite(sparse, column, row, phase) || !OneBitWhite(kDitherLight, column, row, phase));
+                }
+            }
+            Check(inside, "in every phase each sparse pattern's black pixels are among the light dither's");
+        }
+        Check(OneBitWhite(255, 3, 5, phase) && !OneBitWhite(0, 3, 5, phase), "black and white are not shifted");
+    }
 }
 
 void TestFillCode()

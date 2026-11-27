@@ -282,8 +282,12 @@ partial one (§2.2).
 - **A grey fill is a dither** — `ui::Fill(level)` gives levels 1 and 2 their fill codes (`FillCode`, in
   `glass_rules.h`, with `OneBitWhite`, the pattern each draws; `tests/host` checks both) in LVGL's L8 frame.
   The codes are `lvgl_display::kDitherDark` (`0x56`) and `kDitherLight` (`0xAB`), one step above the plain greys.
-  The one-bit packing (`PackMono`) draws them as fixed patterns locked to the panel's pixel grid: level 1 one white pixel
-  in four, level 2 three in four. Every refresh keeps them. A greyscale refresh reads the codes as the true greys. Text and
+  The one-bit packing (`PackMono`) draws them as patterns locked to the panel's pixel grid: level 1 one white pixel
+  in four, level 2 three in four. Every partial keeps them. Each full refresh steps their phase, one of four
+  (`NextDitherPhase`), and packs the whole screen again in it, so the dark dither's white pixel, and the light one's black
+  one, takes each corner of its two-by-two block in turn — hours of one move over a dither printed it in the glass
+  (STICKY_EPAPER_WAVEFORMS §6; the person, 2026-11-27). The agent deck's mascot drifts a pixel with the phase while it moves
+  (`lvgl_display::DitherPhase`, STICKY_AGENT_DECK §6). A greyscale refresh reads the codes as the true greys. Text and
   lines take `ui::Level`, so their greys threshold to solid black or white. An anti-aliased edge pixel thresholds
   too, unless its blend lands exactly on a code, when it draws as the dither — rare, and why words sit only on the
   light dither. Both patterns read as distinct greys, and alike, on both boards `[SEEN]`.

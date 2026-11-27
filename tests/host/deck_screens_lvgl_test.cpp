@@ -97,6 +97,8 @@ void SetTouchReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
 void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
 void RequestFull() { ++s_full_requests; }
+int s_dither_phase = 0;  // a test steps it as a full refresh would
+int DitherPhase() { return s_dither_phase; }
 bool Lock(uint32_t) { return true; }  // one task on the host: the lock is always had
 void Unlock() {}
 void PlayCue(Cue cue)
@@ -684,10 +686,45 @@ void TestOverviewWorking()
     Settle();
 }
 
+// The mascot drifts a pixel with the dither's phase while its move plays: its pose's edges fall on a band of pixels, as an OLED's
+// pixel shift (STICKY_DESIGN_TOKENS §4.1; the person, 2026-11-27).
+void TestMascotDrift()
+{
+    std::printf("the mascot's drift\n");
+    Settle();
+    const lv_area_t place = Area(home::Look().mascot);
+    Check(place.x1 == L::kMascotX && place.y1 == L::kMascotY, "phase 0: the mascot in its place");
+    for (int phase = 1; phase < lvgl_display::kDitherPhases; ++phase) {
+        lvgl_display::s_dither_phase = phase;
+        Advance(100);
+        const lv_area_t a = Area(home::Look().mascot);
+        Check(a.x1 == L::kMascotX + L::kMascotDrift[phase].x && a.y1 == L::kMascotY + L::kMascotDrift[phase].y,
+              "phase " + std::to_string(phase) + ": moved by its drift, a pixel at most");
+    }
+    lvgl_display::s_dither_phase = 0;
+    Advance(100);
+    Check(Area(home::Look().mascot).x1 == L::kMascotX && Area(home::Look().mascot).y1 == L::kMascotY, "back to phase 0: back in its place");
+    lvgl_display::s_dither_phase = 2;
+    Advance(100);
+    lv_obj_t *mascot = home::Look().mascot;
+    lv_obj_send_event(home::Look().settings, LV_EVENT_CLICKED, nullptr);
+    Settle();
+    lv_obj_update_layout(mascot);  // a covered screen is not laid out by the refresh: its coordinates read now
+    Check(router::Depth() == 2 && Area(mascot).x1 == L::kMascotX && Area(mascot).y1 == L::kMascotY,
+          "home covered: its mascot at rest, back in its place");
+    router::Pop();
+    Settle();
+    const lv_area_t back = Area(home::Look().mascot);
+    Check(back.x1 == L::kMascotX + L::kMascotDrift[2].x && back.y1 == L::kMascotY + L::kMascotDrift[2].y, "uncovered and moving: drifted again");
+    lvgl_display::s_dither_phase = 0;
+    Advance(100);
+}
+
 void TestOverview()
 {
     TestOverviewFoot(TestOverviewChip());
     TestOverviewWorking();
+    TestMascotDrift();
 }
 
 void TestAgentSession()
@@ -2795,7 +2832,7 @@ void WatchAvatarRefresh(uint32_t pace, const lv_area_t &allowed)
 }
 
 // What a cycle costs the glass, on the host's render: the frames the avatar's box changes at the glass's pace, and the box. One avatar plays
-// (the list holds one agent), watched at the V2.0's 85 Hz partial, about 408 ms, and the V1.0's default, about 543 ms (1.84 fps); each cycle
+// (the list holds one agent), watched at the V2.0's default partial, its waveform's own rate, about 458 ms, and the V1.0's default, about 543 ms (1.84 fps); each cycle
 // from its first frame to the one that shows it home.
 void TestAvatarRefresh()
 {
@@ -2810,7 +2847,7 @@ void TestAvatarRefresh()
     const lv_area_t row_area = Area(RowUnder(avatars[0]));
     // The only pixels a frame may change, besides the waits' counting on every 5 s: the avatar's slot and the row's room round it.
     const lv_area_t allowed = {row_area.x1, row_area.y1, slot.x2 + dt::kSpacingMd, row_area.y2};
-    for (const uint32_t pace : {400u, 540u}) {
+    for (const uint32_t pace : {460u, 540u}) {
         WatchAvatarRefresh(pace, allowed);
     }
     Home();

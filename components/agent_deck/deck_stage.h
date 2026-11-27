@@ -55,6 +55,8 @@ public:
 
 private:
     static void OnLook(lv_timer_t *t);
+    // The root at its place plus the drift for `phase` (layout::kMascotDrift); 0 is its place.
+    void Drift(int phase);
 
     widgets::Mascot mascot_ = {};
     // The mascot's root while LVGL has it, cleared as LVGL deletes it (router::Hold): a screen's objects go before the screen
@@ -62,6 +64,8 @@ private:
     lv_obj_t *alive_ = nullptr;
     widgets::MascotPlay play_ = {};
     widgets::MascotMove move_ = widgets::MascotMove::kRest;
+    lv_point_t place_ = {};  // where Build put the root: the drift is taken from it
+    int drift_phase_ = 0;    // the dither's phase the mascot's drift was last set for
     mascot_voice::Voice voice_;
     lv_timer_t *look_ = nullptr;
     uint32_t rest_at_ = 0;

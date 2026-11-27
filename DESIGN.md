@@ -963,8 +963,9 @@ When two pull against each other, the earlier wins — between options that both
   partial-refresh form first.
 - **The two greys are for images only** — a photo, an illustration or artwork, drawn with a greyscale full refresh on
   a screen left still; never a UI element, which the next partial refresh would collapse.
-- **Every grey on a UI element is a dither** — a fixed black-and-white pattern locked to the glass's pixels, which
-  every refresh keeps: `scale.primary.1` as one white pixel in four, `scale.primary.2` as three in four. A disabled
+- **Every grey on a UI element is a dither** — a black-and-white pattern locked to the glass's pixels, which every partial
+  refresh keeps and each full refresh shifts a pixel, so its lone pixels are never always the same ones (the person,
+  2026-11-27: "so it's never always in the same spot"): `scale.primary.1` as one white pixel in four, `scale.primary.2` as three in four. A disabled
   control's words take two sparser patterns, `scale.sparse`, one black pixel in sixteen and one in eight — no panel
   level, so `scale.primary` is the panel's four greys and `scale.sparse` the two patterns beside them, for those words and, the
   eighth, for elevation 1's offset.
@@ -1247,7 +1248,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **Claude's mascot is the one thing that plays frames**, on the agent deck's screens and the hardware test's mascot page, at
   the glass's pace (Exceptions → Claude's mascot on the deck's screens); nothing else on a screen animates but one other thing, which only steps. That is a one-line field too long for its room, on the agent deck's screens, and it moves
   `spacing.marquee-step` every `motion.marquee-step` after resting `motion.marquee-rest` (Exceptions → Stepped lines on the
-  deck's screens).
+  deck's screens). The mascot on the deck's pages also steps a pixel at most with the dither's phase while it moves, an OLED's
+  pixel shift that reads as no motion (Exceptions → Claude's mascot on the deck's screens).
 - **The refresh is the motion.** A press and a selection land in one partial refresh, and so does a change of screen
   on the V2.0; on the V1.0 a change of screen is two, through white, 1 to 1.25 s, so the old page leaves no ghost. A full
   refresh — the whole glass flashing — is kept for the first frame after waking, the update after twenty partial
@@ -1873,7 +1875,10 @@ The mascot loops its state's move on the agent deck's screens, over everything.
   page plays, on the pages named above, one mascot to a page. The needs-you list's avatars are the one place a page holds several. Its cycle plays only the idle's lean and look-around, never a walk or a skip out of the avatar's place, and in front of nothing: an avatar leans within its row's room and over no word. No other element of a screen animates. The mascot carries no fact the page does not say in words (Colors → The mascot's greys), so a frame that is late or dropped loses nothing. Its moments
   sound with its frames as Motion → Sound sets. A covered screen's loop waits (Motion → Waits and things that update on their own). Every frame is a partial refresh that counts toward the twenty. A list's avatars are heard as the home view's mascot is, by their moments, and a blink two of them share is heard once. A list covered by a request stops its cycle, and one entered begins it again from 3 s.
   A loop runs for as long as its screen is up and rests when the device sleeps, and so does the needs-you list's cycle (the person,
-  2026-11-26: "it will rest during when the device sleeps").
+  2026-11-26: "it will rest during when the device sleeps"). While its move plays, the mascot of a deck page (home, an agent's page, standby, a closed request's spin — not the list's avatars
+  or the hardware test's mascot page) drifts a pixel at most with
+  the dither's phase, which each full refresh steps (Colors → The four levels), so its poses' edges fall on a band of
+  pixels — an OLED's pixel shift (the person, 2026-11-27: "a similar mechanic in oled where we shift pixels to prevent burn in").
 
 ### Stepped lines on the deck's screens
 

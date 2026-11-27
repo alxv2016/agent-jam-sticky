@@ -2164,6 +2164,58 @@ void SetSpeed(const char *arg)
     }
 }
 
+// `clean [n] [dither]`: clears image retention from the glass — a pose held in a dithered fill after hours of one move — by n
+// cycles of full refreshes by the OTP's own balanced waveform (STICKY_EPAPER_WAVEFORMS §2), then the screen drawn again in full.
+// Plain, a cycle is the whole glass black, then white. `dither`, it is the mascot's body grey — the dark dither, one pixel in four
+// white — then white, the dither again, black and white: the dither's lone pixels and their neighbours each driven both ways, in the
+// body's own pattern. Each full refresh steps the dither's phase (glass_rules.h), and five fills a cycle against four phases puts the
+// dither's dot on every corner of its block over four cycles, so a dither clean wants four or more. n is 1 to 20, 5 by default; about 7 s a plain cycle, 17 s a dither
+// one. A cover on LVGL's top layer holds the fill, so the screens under it keep their state.
+void CleanWord(const char *arg)
+{
+    // A full refresh, then the hold that keeps two from running back to back — as long again (STICKY_DESIGN_TOKENS §5): 1.58 s at
+    // most on either board (STICKY_EPAPER_WAVEFORMS §4), so a fill set sooner replaces the last before it is drawn.
+    constexpr int kFullMs = 3400;
+    int cycles = 5;
+    char mode[8] = {};
+    const int read = arg[0] != '\0' ? std::sscanf(arg, "%d %7s", &cycles, mode) : 0;
+    const bool dither = read == 2 && std::strcmp(mode, "dither") == 0;
+    if ((arg[0] != '\0' && read < 1) || (read == 2 && !dither)) {
+        std::printf("clean: a count of cycles, 1 to 20, and `dither` for the mascot's own pattern\n");
+        return;
+    }
+    if (cycles < 1 || cycles > 20) {
+        std::printf("clean: %d cycles is off 1 to 20, so %d\n", cycles, std::clamp(cycles, 1, 20));
+    }
+    cycles = std::clamp(cycles, 1, 20);
+    const lv_color_t black = ui::Level(dt::kColorTextPrimary);
+    const lv_color_t white = ui::Level(dt::kColorBackground);
+    const lv_color_t body = ui::Fill(dt::kColorMascotBody);
+    const lv_color_t plain[] = {black, white};
+    const lv_color_t dithered[] = {body, white, body, black, white};
+    const lv_color_t *fills = dither ? dithered : plain;
+    const int per_cycle = dither ? 5 : 2;
+    lv_obj_t *cover = nullptr;
+    for (int i = 0; i < per_cycle * cycles; ++i) {
+        (void)lvgl_display::Lock();  // no timeout: it waits as long as it takes
+        if (cover == nullptr) {  // made with its first fill under one lock, so no frame shows it in another colour
+            cover = lv_obj_create(lv_layer_top());
+            lv_obj_remove_style_all(cover);
+            lv_obj_set_size(cover, lv_pct(100), lv_pct(100));
+            lv_obj_set_style_bg_opa(cover, LV_OPA_COVER, 0);
+        }
+        lv_obj_set_style_bg_color(cover, fills[i % per_cycle], 0);
+        lvgl_display::RequestFull();
+        lvgl_display::Unlock();
+        vTaskDelay(pdMS_TO_TICKS(kFullMs));
+    }
+    (void)lvgl_display::Lock();
+    lv_obj_delete(cover);
+    lvgl_display::RequestFull();
+    lvgl_display::Unlock();
+    std::printf("clean: %d %s cycles, the screen drawn again\n", cycles, dither ? "dither" : "black and white");
+}
+
 // `key up|down|ok|hold [n]`: presses a button n times (1 to 20) through the real input path, so a bench script can walk
 // the screens a person would press to; each press waits out a full refresh before the next, so no OK lands in one. As on the
 // buttons, with no ring on the glass — a screen just opened, or after a touch — the first press only shows the ring
@@ -2382,11 +2434,13 @@ void ConsoleTask(void *)
             PressKeys(line + 4);
         } else if (std::strcmp(line, "sound") == 0 || std::strncmp(line, "sound ", 6) == 0) {
             SoundCommand(line[5] == ' ' ? line + 6 : "");
+        } else if (std::strcmp(line, "clean") == 0 || std::strncmp(line, "clean ", 6) == 0) {
+            CleanWord(line[5] == ' ' ? line + 6 : "");
         } else if (std::strcmp(line, "time") == 0 || std::strncmp(line, "time ", 5) == 0) {
             SetTimeWord(line[4] == ' ' ? line + 5 : "");
         } else if (std::strcmp(line, "help") == 0) {
             std::printf("commands: bench, anim, hw, mock, pages [n], stop, speed [n], key up|down|ok|hold [n], sound [name|band], "
-                        "time <unix seconds>, shot, help\n");
+                        "time <unix seconds>, clean [n] [dither] (dither: 4 or more), shot, help\n");
         } else if (line[0] != '\0') {
             ESP_LOGW(kTag, "console: unknown command (try: help)");
         }
@@ -2405,7 +2459,7 @@ void StartConsole()
     }
     uart_line::SetDefaultReader(OnConsoleLine);
     xTaskCreate(ConsoleTask, "hw_test_console", 4096, nullptr, 2, nullptr);
-    ESP_LOGI(kTag, "console ready: bench, anim, hw, pages, stop, speed, key, sound, shot, help");
+    ESP_LOGI(kTag, "console ready: bench, anim, hw, pages, stop, speed, key, sound, time, clean, shot, help");
 }
 
 // --- Home -----------------------------------------------------------------------------------------------------

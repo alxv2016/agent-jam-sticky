@@ -34,6 +34,10 @@ inline constexpr int32_t kMascotW = 10 * kMascotCell;
 inline constexpr int32_t kMascotH = 8 * kMascotCell;
 inline constexpr int32_t kMascotX = (kGlassW - kMascotW) / 2;
 inline constexpr int32_t kMascotY = (kGlassH - kMascotH) / 2 - dt::kSpacingTarget;
+// The mascot's drift, a pixel at most, one offset for each of the dither's phases (lvgl_display::DitherPhase): while it moves, the
+// edges of its poses fall on a band of pixels, not one line, as an OLED's pixel shift — hours of one move printed a pose in the
+// glass (STICKY_EPAPER_WAVEFORMS §6; the person, 2026-11-27).
+inline constexpr lv_point_t kMascotDrift[] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
 // The jump rises 2.5 cells over the mascot's root (widgets::theme::kMascotHeadroom, the mascot header's).
 inline constexpr int32_t kMascotHeadroom = 5 * kMascotCell / 2;
 

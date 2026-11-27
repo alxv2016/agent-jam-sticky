@@ -9,7 +9,7 @@
 namespace lvgl_display {
 
 // A grey fill's code in LVGL's L8 frame: one step above the plain grey, so the one-bit frame draws it as a dither —
-// a fixed black-and-white pattern locked to the glass's pixels — that every partial refresh keeps, while a grey text
+// a black-and-white pattern locked to the glass's pixels, shifted at each full refresh — that every partial refresh keeps, while a grey text
 // or line of the plain level still thresholds to solid black or white. A greyscale refresh reads both as the grey
 // (DESIGN → Colors → The four levels; STICKY_DESIGN_TOKENS §4).
 inline constexpr uint8_t kDitherDark = 0x56;   // #555555's fill: one pixel in four white
@@ -57,6 +57,20 @@ constexpr bool OneBitWhite(uint8_t value, int column, int row)
         return !((column & 3) == 0 && (row & 3) == 0);  // fifteen in sixteen
     }
     return value >= 128;
+}
+
+// THE DITHER'S PHASE (STICKY_DESIGN_TOKENS §4; the person, 2026-11-27): every pattern above shifted by the same offset, which steps
+// at each full refresh — when the whole frame is drawn again, so no fill shows a seam — so a dither's lone pixels are never always the
+// same ones. Hours of one move over a dithered fill left a print of it in the glass (STICKY_EPAPER_WAVEFORMS §6). The four phases put
+// the dark dither's white pixel, and the light dither's black one, on each corner of its two-by-two block in turn.
+inline constexpr int kDitherPhases = 4;
+constexpr int NextDitherPhase(int phase)
+{
+    return (phase + 1) % kDitherPhases;
+}
+constexpr bool OneBitWhite(uint8_t value, int column, int row, int phase)
+{
+    return OneBitWhite(value, column + phase, row + (phase >> 1));
 }
 
 // Which partial refreshes count toward the limit that forces a full one (DESIGN → Motion; STICKY_DESIGN_TOKENS §5): every one,
