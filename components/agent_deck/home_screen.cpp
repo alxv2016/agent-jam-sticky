@@ -462,16 +462,18 @@ void SessionFacts(lv_obj_t *column, const Agent &agent, const char *tokens, cons
     }
 }
 
-// A sub-agent: its type and its tokens side by side on one line, `spacing.sm` apart.
-void SubAgentFacts(lv_obj_t *column, const Agent &agent, const char *tokens)
+// A sub-agent: its tokens in quiet words, `18.4k tokens used`, `spacing.md` under its session's line — not its type, which the
+// bridge most often gives as its name, the page's title already (the person, 2026-11-27).
+void SubAgentFacts(lv_obj_t *column, const Agent &agent)
 {
-    lv_obj_t *line = Row(column);
-    lv_obj_set_style_pad_column(line, dt::kSpacingSm, 0);
-    MarginTop(line, dt::kSpacingMd);
-    Words(line, Type::kCaption, agent.kind[0] != '\0' ? agent.kind : "Sub-agent");
-    if (tokens[0] != '\0') {
-        Quiet(line, tokens);
+    if (agent.tokens == 0) {
+        return;
     }
+    char brief[12];
+    rules::FormatTokens(brief, sizeof brief, agent.tokens);
+    char words[24];
+    std::snprintf(words, sizeof words, "%s tokens used", brief);
+    MarginTop(Quiet(column, words), dt::kSpacingMd);
 }
 
 void Home::BuildAgent(const Agent &agent)
@@ -502,16 +504,16 @@ void Home::BuildAgent(const Agent &agent)
         std::snprintf(in, sizeof in, "in %s", session->name);
         MarginTop(Step(column, Type::kCaption, in, widgets::MarqueeKey(kScopeHome, agent.id, 3)), dt::kSpacingXs);
     }
-    char tokens[24] = {};
-    if (agent.tokens > 0) {
-        char short_form[12];
-        rules::FormatTokens(short_form, sizeof short_form, agent.tokens);
-        std::snprintf(tokens, sizeof tokens, "%s tokens", short_form);
-    }
     if (agent.parent == 0) {
+        char tokens[24] = {};
+        if (agent.tokens > 0) {
+            char short_form[12];
+            rules::FormatTokens(short_form, sizeof short_form, agent.tokens);
+            std::snprintf(tokens, sizeof tokens, "%s tokens", short_form);
+        }
         SessionFacts(column, agent, tokens, doing);
     } else {
-        SubAgentFacts(column, agent, tokens);
+        SubAgentFacts(column, agent);
     }
     // Review: only on a Needs you page with a request of its own queued, always in the same place, centred.
     review_ = nullptr;

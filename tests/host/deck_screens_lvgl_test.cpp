@@ -767,19 +767,26 @@ void TestAgentSession()
     Dump("agent_session");
 }
 
-// The sub-agent: its session's line, and its type and tokens on one line, 8 px apart.
+// The sub-agent: its session's line, then its tokens in quiet words — not its type, which repeats the title (the person, 2026-11-27).
 void TestAgentSubagent()
 {
     lv_group_focus_next(s_group);
     Settle();
     const home::Probe p = home::Look();
-    Check(p.page == 2 && Text("in agent-deck-studio") != nullptr, "the sub-agent follows its session and says whose it is");
-    lv_obj_t *type = Text("Sub-agent");
-    lv_obj_t *sub_tokens = Text("18.4k tokens");
-    Check(type != nullptr && sub_tokens != nullptr && X(sub_tokens) - (Area(type).x2 + 1) == dt::kSpacingSm && Area(type).y1 == Area(sub_tokens).y1,
-          "its type and its tokens on one line, 8 px apart");
+    lv_obj_t *in = Text("in agent-deck-studio");
+    Check(p.page == 2 && in != nullptr, "the sub-agent follows its session and says whose it is");
+    lv_obj_t *sub_tokens = Text("18.4k tokens used");
+    Check(sub_tokens != nullptr && X(sub_tokens) == dt::kSpacingEdge && Y(sub_tokens) > Area(in).y2, "its tokens used, on the edge, under its session's line");
+    Check(lv_obj_get_style_text_color(sub_tokens, LV_PART_MAIN).blue == ui::Fill(dt::kColorTextQuiet).blue, "in quiet words");
+    Check(Text("Sub-agent") == nullptr && Text("Explore") != nullptr && Text("18.4k tokens") == nullptr, "no type line: the title alone names it");
     Check(Text("Context") == nullptr, "a sub-agent has no context bar");
     Dump("agent_subagent");
+    model::SetAgent(Agent(2, 1, "Explore", model::AgentState::kWorking, 31, "Grep: kSafeSquare", -1, 0));
+    Settle();
+    Check(Text("18.4k tokens used") == nullptr && Text("0 tokens used") == nullptr && Text("in agent-deck-studio") != nullptr,
+          "no tokens yet: no tokens line, the rest of its facts as before");
+    model::SetAgent(Agent(2, 1, "Explore", model::AgentState::kWorking, 31, "Grep: kSafeSquare", -1, 18400));
+    Settle();
 }
 
 // A Needs you page: Review, ringed, always in the same place.

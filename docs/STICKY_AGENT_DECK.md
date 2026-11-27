@@ -105,7 +105,7 @@ The mascot's voice (`components/mascot_voice`) is shared with the hardware test'
 | --- | --- |
 | Overview | The count chip (`1 needs you`, `2 working`, `3 done`, `Connecting…`); `Usage 42%` in `title` over the lead bar, `Weekly 17%` in `caption` over the other, each reset line right-aligned under its bar in quiet words |
 | A session | The name over the state chip (`Working for 4m`); under the mascot `Context 63%` in `title` over the lead bar where the overview's Usage window stands, so the bar never shifts between pages; its tokens right-aligned under it in quiet words; then the doing line, `spacing.sm` on, where the overview's Weekly starts |
-| A sub-agent | The task over the chip; the doing line, `in <session>`, then its type and its tokens side by side, `spacing.sm` apart |
+| A sub-agent | The task over the chip; the doing line, `in <session>`, then its tokens in quiet words, `18.4k tokens used`, `spacing.md` under it, and no line at 0 tokens — not its type, which the bridge most often gives as its name, the title already (the person, 2026-11-27) |
 | A Needs you page | Review, the kit's action button, centred in its one place, its ring `spacing.md` over the page dots, only while a request of the agent's is queued |
 
 **The state's time counts on every 5 s** (`motion.self-update`) — seconds under a minute, then minutes, hours and days. The person's "counted in minutes, no faster than the self-update" reads as that: a page never counts faster than 5 s, and past a minute counts in minutes.
