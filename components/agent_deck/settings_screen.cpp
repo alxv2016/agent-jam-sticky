@@ -110,16 +110,10 @@ private:
         return rows;
     }
 
-    void BuildSoundAndSleep(lv_obj_t *rows)
+    // Auto sleep: its name over the slider, with no `On battery only` beside it (the person, 2026-11-26). It stands below Time zone,
+    // so the two toggles stand together (the person, 2026-11-27).
+    void BuildSleep(lv_obj_t *rows)
     {
-        // Sound: the buzzer on or off, the setting the home foot's toggle shares. Every control's words are the Sound label's size: caption.
-        const widgets::ToggleRow sound = widgets::MakeToggleRow(rows, "Sound", model::SoundOn());
-        widgets::SetWordsRole(sound.root, Type::kCaption);
-        lv_obj_add_event_cb(sound.toggle, OnSound, LV_EVENT_VALUE_CHANGED, this);
-        stops_.push_back(sound.toggle);
-        first_stops_[0] = sound.toggle;
-
-        // Auto sleep: its name over the slider (the person, 2026-11-26: no `On battery only` beside it).
         lv_obj_t *name = Row(rows);
         Words(name, Type::kCaption, "Auto sleep");
         const widgets::RangeSlider sleep = widgets::MakeRangeSlider(rows, model::kAutoSleepMin, model::kAutoSleepMax, model::kAutoSleepStep,
@@ -127,7 +121,6 @@ private:
         MarginTop(sleep.root, dt::kSpacingSm - dt::kSpacingMd);
         lv_obj_add_event_cb(sleep.root, OnSleep, LV_EVENT_VALUE_CHANGED, this);
         stops_.push_back(sleep.root);
-        first_stops_[1] = sleep.root;
     }
 
     void Build()
@@ -135,12 +128,18 @@ private:
         built_ = Signature();
         stops_.clear();
         lv_obj_t *rows = BuildBand();
-        BuildSoundAndSleep(rows);
+
+        // Sound: the buzzer on or off, the setting the home foot's toggle shares. Every control's words are the Sound label's size: caption.
+        const widgets::ToggleRow sound = widgets::MakeToggleRow(rows, "Sound", model::SoundOn());
+        widgets::SetWordsRole(sound.root, Type::kCaption);
+        lv_obj_add_event_cb(sound.toggle, OnSound, LV_EVENT_VALUE_CHANGED, this);
+        stops_.push_back(sound.toggle);
+        sound_ = sound.toggle;
 
         const widgets::ToggleRow wifi = widgets::MakeToggleRow(rows, "Wi-Fi", model::WifiOn());
         widgets::SetWordsRole(wifi.root, Type::kCaption);
-        MarginTop(wifi.root, dt::kSpacingSm);
         wifi_row_ = wifi.root;
+        wifi_ = wifi.toggle;
         lv_obj_add_event_cb(wifi.toggle, OnWifiSwitch, LV_EVENT_VALUE_CHANGED, this);
         stops_.push_back(wifi.toggle);
 
@@ -152,6 +151,8 @@ private:
         widgets::SetWordsRole(zone_->frame, Type::kCaption);
         lv_obj_add_event_cb(zone_->field, OnZone, LV_EVENT_VALUE_CHANGED, this);
         stops_.push_back(zone_->field);
+
+        BuildSleep(rows);
 
         // Battery: the percent and the word, a reading on its row — no page, no details; out of the walk.
         const widgets::ValueRow battery = widgets::MakeValueRow(rows, "Battery", "");
@@ -231,13 +232,13 @@ private:
         }
         self->ShowPage(next);
         lv_obj_t *focused = lv_group_get_focused(self->group_);
-        const bool hidden = next == 1 ? focused == self->first_stops_[0] || focused == self->first_stops_[1] : focused == self->hardware_;
+        const bool hidden = next == 1 ? focused == self->sound_ : focused == self->hardware_;
         if (hidden) {
-            lv_group_focus_obj(next == 1 ? self->stops_[2] : self->first_stops_[0]);
+            lv_group_focus_obj(next == 1 ? self->wifi_ : self->sound_);
         }
     }
 
-    // Which page a stop stands on: Sound and Auto sleep only on the first, Hardware test only on the second; the rest on both.
+    // Which page a stop stands on: Sound only on the first, Hardware test only on the second; the rest on both.
     static void OnStopFocused(lv_event_t *e)
     {
         Settings *self = static_cast<Settings *>(lv_event_get_user_data(e));
@@ -247,7 +248,7 @@ private:
         const lv_obj_t *stop = lv_event_get_target_obj(e);
         if (stop == self->hardware_ && self->page_index_ != 1) {
             self->ShowPage(1);
-        } else if ((stop == self->first_stops_[0] || stop == self->first_stops_[1]) && self->page_index_ != 0) {
+        } else if (stop == self->sound_ && self->page_index_ != 0) {
             self->ShowPage(0);
         }
     }
@@ -314,7 +315,7 @@ private:
         if (indicator_host_ != nullptr) {
             lv_obj_delete(indicator_host_);
         }
-        body_ = back_ = hardware_ = indicator_host_ = rows_ = wifi_row_ = band_ = nullptr;
+        body_ = back_ = hardware_ = indicator_host_ = rows_ = wifi_row_ = band_ = sound_ = wifi_ = nullptr;
         battery_ = {};
         Build();
         rebuilding_ = false;
@@ -401,7 +402,8 @@ private:
     lv_obj_t *rows_ = nullptr;
     lv_obj_t *wifi_row_ = nullptr;
     lv_obj_t *band_ = nullptr;
-    lv_obj_t *first_stops_[2] = {};  // their stops: Sound's toggle and the slider
+    lv_obj_t *sound_ = nullptr;  // the first page's own stop
+    lv_obj_t *wifi_ = nullptr;   // the second page's first stop
     lv_obj_t *indicator_host_ = nullptr;
     widgets::ScrollIndicator indicator_ = {};
     int32_t band_h_ = 0;

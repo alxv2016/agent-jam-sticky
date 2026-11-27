@@ -1,5 +1,5 @@
-// The settings (AGENT_DECK 4.4; STICKY_AGENT_DECK §4.7): Sound, Auto sleep, Wi-Fi, the joined network, the time zone and the battery, in the
-// kit's controls on one page, Back at the foot. Its route is `deck.settings`; the foot's Settings icon opens it.
+// The settings (AGENT_DECK 4.4; STICKY_AGENT_DECK §4.7): Sound, Wi-Fi, the joined network, the time zone, Auto sleep and the battery, in the
+// kit's controls, paged, Back at the foot. Its route is `deck.settings`; the foot's Settings icon opens it.
 
 #pragma once
 

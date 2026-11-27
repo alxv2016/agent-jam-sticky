@@ -1787,16 +1787,18 @@ SettingsStops TestSettingsPage()
     Check(Text("Studio") != nullptr && Text("Connected") != nullptr, "the joined network's row says Studio, Connected");
     Check(Is(Text("Studio"), ui::Type::kCaptionStrong) && Is(Text("Connected"), ui::Type::kCaptionRegular), "the settings' row: the name in caption-strong over its status in caption-regular");
 
-    // The rows: the toggle, the slider, the toggle, the network, the dropdown, the reading — one column, each a target or more apart.
+    // The rows: the two toggles together, the network, the dropdown, the slider, the reading — one column, each a target or more apart.
     lv_obj_t *sound = lv_group_get_obj_by_index(s_group, 0);  // the toggle, the walk's first stop
     lv_obj_t *wifi_row = Text("Wi-Fi");
     lv_obj_t *net = ControlOf(Text("Studio"));
     lv_obj_t *zone = ControlOf(Text("Time zone"));
     lv_obj_t *battery_row = Text("Battery");
-    Check(Y(Text("Sound")) < Y(Text("Auto sleep")), "Sound stands over Auto sleep");
-    Check(Y(Text("Auto sleep")) < Y(wifi_row) && Y(wifi_row) < Y(Text("Studio")) && Y(Text("Studio")) < Y(Text("Time zone")) &&
-              Y(Text("Time zone")) < Y(battery_row),
-          "in order: Sound, Auto sleep, Wi-Fi, the network, Time zone, Battery");
+    Check(Y(Text("Sound")) < Y(wifi_row) && Y(wifi_row) < Y(Text("Studio")) && Y(Text("Studio")) < Y(Text("Time zone")) &&
+              Y(Text("Time zone")) < Y(Text("Auto sleep")) && Y(Text("Auto sleep")) < Y(battery_row),
+          "in order: Sound, Wi-Fi, the network, Time zone, Auto sleep, Battery");
+    lv_obj_t *sound_row = lv_obj_get_parent(Text("Sound"));
+    Check(Y(lv_obj_get_parent(wifi_row)) - Area(sound_row).y2 - 1 == dt::kSpacingMd, "the two toggles stand together, spacing.md apart");
+    Check(Y(lv_obj_get_parent(Text("Auto sleep"))) - Area(zone).y2 - 1 == dt::kSpacingMd, "Auto sleep's name stands spacing.md under the Time zone card");
     Check(net != nullptr && lv_obj_get_height(net) == dt::kSpacingListRowHeight, "the network is the kit's 80 px row");
     CheckJoinedOnWhite(net, "the settings' joined network");
     Check(ControlOf(battery_row) == nullptr, "the battery is a reading: no place in the walk");
@@ -1830,9 +1832,9 @@ void TestSettingsWalk(SettingsStops &st)
         walk.push_back(Focused());
     }
     lv_obj_t *hardware = Button("Hardware test");
-    Check(Area(walk[1]).y1 > Y(Text("Auto sleep")) && Area(walk[2]).y1 < Y(Text("Studio")), "the walk: Sound, the slider, the Wi-Fi switch");
+    Check(Area(walk[1]).y1 < Y(Text("Studio")) && walk[2] == st.net && walk[3] == st.zone, "the walk: Sound, the Wi-Fi switch, the network, Time zone");
     st.hardware = hardware;
-    Check(walk[3] == st.net && walk[4] == st.zone && walk[5] == hardware && walk[6] == st.back, "then the network, Time zone, Hardware test and Back");
+    Check(Area(walk[4]).y1 > Y(Text("Auto sleep")) && walk[5] == hardware && walk[6] == st.back, "then the slider, Hardware test and Back");
     Check(hardware != nullptr && lv_obj_get_height(hardware) == dt::kSpacingListRowHeight && Is(Text("Hardware test"), ui::Type::kCaption),
           "Hardware test is the kit's list row, its words caption");
     lv_group_focus_next(s_group);
@@ -1866,19 +1868,20 @@ void TestSettingsPages(const SettingsStops &st)
           "the walk to Hardware test turns to page 2: Wi-Fi at its top, Hardware test last");
     Check(Area(hardware).y2 < L::kAnswersTop - dt::kSpacingMd, "Hardware test ends clear of Back's ring");
     Dump("settings_page_2");
-    CheckOneLeftEdge({"Wi-Fi", "Battery"}, {"Studio", "Time zone", "Hardware test"}, lane_1, st.net, "page 2");
-    router::Ring(st.walk[1]);
+    CheckOneLeftEdge({"Wi-Fi", "Auto sleep", "Battery"}, {"Studio", "Time zone", "Hardware test"}, lane_1, st.net, "page 2");
+    router::Ring(st.walk[4]);
     Settle();
-    Check(!lv_obj_is_visible(hardware) && Y(wifi_row) == wifi_on_page_1, "back to the slider is page 1 again");
+    Check(lv_obj_is_visible(hardware), "the slider stands on both pages: back to it, the page stays");
     router::Ring(sound);
     Settle();
+    Check(!lv_obj_is_visible(hardware) && Y(wifi_row) == wifi_on_page_1, "back to Sound is page 1 again");
 }
 
 // The settings' own: Sound flips the model's setting the foot shares; the Wi-Fi switch tells the link.
 void TestSettingsOwn(SettingsStops &st)
 {
     lv_obj_t *const sound = st.sound;
-    lv_obj_t *wifi_toggle = st.walk[2];
+    lv_obj_t *wifi_toggle = st.walk[1];
     PressOn(sound);
     Check(!model::SoundOn() && devices::Muted(), "Sound off turns the setting off, and mutes the whole buzzer");
     PressOn(sound);
@@ -2374,8 +2377,8 @@ void TestSwipeSettings()
     Settle();
     lv_obj_send_event(home::Look().settings, LV_EVENT_CLICKED, nullptr);
     Settle();
-    lv_obj_t *sound = lv_group_get_obj_by_index(s_group, 0);        // the walk: Sound's toggle, the slider, Wi-Fi's toggle, …
-    lv_obj_t *wifi_toggle = lv_group_get_obj_by_index(s_group, 2);
+    lv_obj_t *sound = lv_group_get_obj_by_index(s_group, 0);        // the walk: Sound's toggle, Wi-Fi's toggle, …
+    lv_obj_t *wifi_toggle = lv_group_get_obj_by_index(s_group, 1);
     lv_obj_t *hardware = ControlOf(Text("Hardware test"));
     router::Ring(sound);
     Settle();
@@ -2391,6 +2394,13 @@ void TestSwipeSettings()
     s_at_ends = 0;
     Swipe(240, settings_y, 240, settings_y + 2 * dt::kTouchSwipeDistance);
     Check(!lv_obj_is_visible(hardware) && s_at_ends == 1, "a swipe down on the first page turns nothing, and the at-end cue says so");
+    lv_obj_t *slider = lv_group_get_obj_by_index(s_group, 4);
+    router::Ring(slider);
+    Settle();
+    Swipe(240, settings_y + 2 * dt::kTouchSwipeDistance, 240, settings_y);
+    Check(lv_obj_is_visible(hardware) && Focused() == slider && Ringed(slider), "the slider stands on both pages: a swipe up keeps its ring");
+    Swipe(240, settings_y, 240, settings_y + 2 * dt::kTouchSwipeDistance);
+    Check(!lv_obj_is_visible(hardware) && Focused() == slider, "and a swipe down keeps it too");
     router::Ring(hardware);  // the walk to a stop on the hidden page: LVGL scrolls to it, and the page puts itself back
     Settle();
     Check(lv_obj_is_visible(hardware) && lv_obj_get_scroll_y(page) == 0, "the walk turns the page and the page itself never scrolls");
