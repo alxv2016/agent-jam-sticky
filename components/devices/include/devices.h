@@ -53,16 +53,30 @@ struct Battery {
     float temperature_c = 0;
     int cycles = 0;
     bool scaled = false;  // the stock profile reads ten times high, and is divided (STICKY_HARDWARE_SPECS §1, §8)
+    bool charging = false;  // the BQ25616's STAT low: charging now (STICKY_HARDWARE_SPECS §5.4)
 };
 esp_err_t ReadBattery(Battery *out);
 
 // --- PCF8563 -----------------------------------------------------------------------------------------------------
 
+// The RTC's registers as they are: UTC, as SetUtc writes them (STICKY_AGENT_DECK §11). ESP_FAIL while its oscillator-stop flag says it
+// was never set or lost its supply.
 esp_err_t ReadClock(std::tm *out);
-// Sets the RTC to `when`, its seconds at 0 and its date as given — the date a ReadClock returned, kept (STICKY_HARDWARE_SPECS §4). One
-// block write of the seven time registers, which also clears the oscillator-stop flag a never-set clock reads with. ESP_ERR_INVALID_STATE
-// with no RTC, ESP_FAIL when the write or the date is refused (a date outside 1900 to 2099 or a day the month lacks).
+// Sets the RTC's registers to `when`, a UTC calendar time, as given (STICKY_HARDWARE_SPECS §4). One block write of the seven time
+// registers, which also clears the oscillator-stop flag a never-set clock reads with. ESP_ERR_INVALID_STATE with no RTC, ESP_FAIL when
+// the write or the date is refused (a date outside 1900 to 2099 or a day the month lacks).
 esp_err_t SetClock(const std::tm &when);
+
+// THE TIME: the RTC keeps UTC; Init() sets the system's clock from it, so time() and localtime_r() run from boot, local by the TZ the
+// deck's time zone sets (STICKY_AGENT_DECK §11). Whether the time is known: the RTC held one at boot, or one was set since.
+bool TimeKnown();
+// The local time now, by the TZ set; ESP_ERR_NOT_FOUND while the time is not known.
+esp_err_t ReadLocalTime(std::tm *out);
+// Sets the time to `utc` seconds since 1970: the system's clock and the RTC. ESP_ERR_INVALID_ARG before utc_time.h's kKnownAfter; the
+// system's clock is set even with no RTC, which then returns its error.
+esp_err_t SetUtc(time_t utc);
+// Sets the time to the local `when` by the TZ set, its seconds at 0 — the clock starts on the minute the person chose.
+esp_err_t SetLocalTime(const std::tm &when);
 
 // Whether the RTC's timer or alarm flag was set at boot — RTC_INTn low, which powers the board on from off
 // (STICKY_HARDWARE_SPECS §5.2). Init reads the flags, then clears them, so RTC_INTn rests high.

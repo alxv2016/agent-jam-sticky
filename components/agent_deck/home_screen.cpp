@@ -16,6 +16,7 @@
 #include "deck_model.h"
 #include "deck_rules.h"
 #include "deck_stage.h"
+#include "deck_store.h"
 #include "deck_ui.h"
 #include "design_tokens.h"
 #include "in_psram.h"
@@ -801,6 +802,7 @@ void Home::OnSettings(lv_event_t *)
 // timer and not this click (power_leave).
 void Home::OnPower(lv_event_t *)
 {
+    store::Flush();  // a setting changed within the last second is kept (STICKY_AGENT_DECK §11)
     power_leave::LeaveSoon(power_leave::How::kPowerOff, BuildOffFrame);
 }
 

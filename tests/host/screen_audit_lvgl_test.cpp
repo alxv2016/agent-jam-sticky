@@ -117,6 +117,9 @@ esp_err_t ReadClock(std::tm *out)
     out->tm_year = 126; out->tm_mon = 10; out->tm_mday = 23; out->tm_hour = 9; out->tm_min = 41;
     return ESP_OK;
 }
+esp_err_t ReadLocalTime(std::tm *out) { return ReadClock(out); }
+esp_err_t SetLocalTime(const std::tm &) { return ESP_OK; }
+esp_err_t SetUtc(time_t) { return ESP_OK; }
 bool RtcStartedBoard() { return false; }
 esp_err_t ClearRtcWake() { return ESP_OK; }
 esp_err_t SetClock(const std::tm &) { return ESP_OK; }

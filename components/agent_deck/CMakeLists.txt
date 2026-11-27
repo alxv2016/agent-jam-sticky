@@ -11,6 +11,7 @@ idf_component_register(SRCS "agent_deck.cpp"
                             "deck_mock.cpp"
                             "deck_model.cpp"
                             "deck_stage.cpp"
+                            "deck_store.cpp"
                             "home_screen.cpp"
                             "off_frame.cpp"
                             "settings_screen.cpp"
@@ -18,4 +19,4 @@ idf_component_register(SRCS "agent_deck.cpp"
                             "wifi_screen.cpp"
                             "logo.c"
                        PRIV_REQUIRES app_hooks board_config design_tokens devices lvgl_display mascot_voice power_leave router uart_line ui
-                                     widgets lvgl__lvgl espressif__cjson esp_hw_support freertos log)
+                                     widgets lvgl__lvgl espressif__cjson esp_hw_support freertos log nvs_flash)

@@ -301,6 +301,27 @@ inline constexpr const char *kTimeZones[model::kTimeZones] = {
     "Pacific", "Mountain", "Central", "Eastern", "Alaska", "Hawaii", "UTC", "UK", "Central Europe", "Eastern Europe", "Japan", "China",
     "Australia East", "Australia Central", "Australia West"};
 
+// Each zone's rule as a POSIX TZ, in kTimeZones' order, its summer time on its region's dates and at its region's hour — Europe
+// changes at 01:00 UTC, Australia's summer ends at 03:00 local — as the tz database gives them; the clock's local time follows it
+// (setenv("TZ"), STICKY_AGENT_DECK §11).
+inline constexpr const char *kTimeZonePosix[model::kTimeZones] = {
+    "PST8PDT,M3.2.0,M11.1.0",
+    "MST7MDT,M3.2.0,M11.1.0",
+    "CST6CDT,M3.2.0,M11.1.0",
+    "EST5EDT,M3.2.0,M11.1.0",
+    "AKST9AKDT,M3.2.0,M11.1.0",
+    "HST10",
+    "UTC0",
+    "GMT0BST,M3.5.0/1,M10.5.0",
+    "CET-1CEST,M3.5.0,M10.5.0/3",
+    "EET-2EEST,M3.5.0/3,M10.5.0/4",
+    "JST-9",
+    "CST-8",
+    "AEST-10AEDT,M10.1.0,M4.1.0/3",
+    "ACST-9:30ACDT,M10.1.0,M4.1.0/3",
+    "AWST-8",
+};
+
 // The Battery row's value: the word and the percent, `Charging \xE2\x80\xA2 62%` on the charger, `Charged \xE2\x80\xA2 84%` off it from 80 %
 // (the board cannot tell a full cell), then the deck's own `On battery` and `Low battery` (under 20 %); `--%` before the first reading.
 inline void FormatBattery(char *out, size_t size, int percent, bool charging)

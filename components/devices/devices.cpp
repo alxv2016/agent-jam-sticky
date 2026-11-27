@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <dirent.h>
+#include <sys/time.h>
 
 #include "board.h"
 #include "board_config.h"
@@ -24,6 +25,7 @@
 #include "freertos/task.h"
 #include "pcf8563.h"
 #include "sdmmc_cmd.h"
+#include "utc_time.h"
 
 namespace devices {
 namespace {
@@ -286,6 +288,27 @@ bool InitBuzzer()
     return xTaskCreate(SoundTask, "buzzer", kSoundTaskStack, nullptr, kSoundTaskPriority, &s_sound_task) == pdPASS;
 }
 
+// The system's clock from the RTC, which keeps UTC: one that reads nothing (never set, or its supply lost) or a time before
+// kKnownAfter leaves the clock unknown until the person or the network sets it (STICKY_AGENT_DECK §11).
+void LoadTime()
+{
+    std::tm calendar{};
+    if (!s_present.rtc || !pcf8563_get_time(s_rtc, calendar)) {
+        ESP_LOGI(kTag, "the RTC keeps no time: the clock waits to be set");
+        return;
+    }
+    const time_t utc = UtcSeconds(calendar);
+    if (utc < kKnownAfter) {
+        ESP_LOGI(kTag, "the RTC reads %04d-%02d-%02d, before any time it was set to: the clock waits to be set",
+                 1900 + calendar.tm_year, calendar.tm_mon + 1, calendar.tm_mday);
+        return;
+    }
+    const timeval tv{utc, 0};
+    settimeofday(&tv, nullptr);
+    ESP_LOGI(kTag, "the time from the RTC: %04d-%02d-%02d %02d:%02d UTC", 1900 + calendar.tm_year, calendar.tm_mon + 1,
+             calendar.tm_mday, calendar.tm_hour, calendar.tm_min);
+}
+
 }  // namespace
 
 esp_err_t Init()
@@ -294,6 +317,7 @@ esp_err_t Init()
     s_present.imu = ProbeImu();
     s_present.gauge = ProbeGauge();
     s_present.rtc = ProbeRtc();
+    LoadTime();
     s_present.buzzer = InitBuzzer();
     ESP_LOGI(kTag, "SHT40 %s, IMU %s, gauge %s, RTC %s, buzzer %s", s_present.sht40 ? "ok" : "absent",
              s_present.imu ? "ok" : "absent", s_present.gauge ? "ok" : "absent", s_present.rtc ? "ok" : "absent",
@@ -362,6 +386,7 @@ esp_err_t ReadBattery(Battery *out)
     out->temperature_c = temp;
     out->cycles = cycles;
     out->scaled = s_gauge_scaled;
+    out->charging = board::ChargeStatusLow();
     return ESP_OK;
 }
 
@@ -374,9 +399,43 @@ esp_err_t ReadClock(std::tm *out)
 esp_err_t SetClock(const std::tm &when)
 {
     ESP_RETURN_ON_FALSE(s_present.rtc, ESP_ERR_INVALID_STATE, kTag, "RTC");
-    std::tm value = when;
-    value.tm_sec = 0;  // the clock starts on the minute the person chose
-    return pcf8563_set_time(s_rtc, value) ? ESP_OK : ESP_FAIL;
+    return pcf8563_set_time(s_rtc, when) ? ESP_OK : ESP_FAIL;
+}
+
+bool TimeKnown()
+{
+    return time(nullptr) >= kKnownAfter;
+}
+
+esp_err_t ReadLocalTime(std::tm *out)
+{
+    ESP_RETURN_ON_FALSE(out != nullptr, ESP_ERR_INVALID_ARG, kTag, "no tm");
+    const time_t now = time(nullptr);
+    if (now < kKnownAfter) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    localtime_r(&now, out);
+    return ESP_OK;
+}
+
+esp_err_t SetUtc(time_t utc)
+{
+    ESP_RETURN_ON_FALSE(utc >= kKnownAfter, ESP_ERR_INVALID_ARG, kTag, "a time before %lld", static_cast<long long>(kKnownAfter));
+    const timeval tv{utc, 0};
+    settimeofday(&tv, nullptr);
+    std::tm calendar{};
+    gmtime_r(&utc, &calendar);
+    return SetClock(calendar);
+}
+
+esp_err_t SetLocalTime(const std::tm &when)
+{
+    std::tm local = when;
+    local.tm_sec = 0;
+    local.tm_isdst = -1;  // the zone's rule decides whether summer time holds on that date
+    const time_t utc = mktime(&local);
+    ESP_RETURN_ON_FALSE(utc != static_cast<time_t>(-1), ESP_ERR_INVALID_ARG, kTag, "a local time mktime refused");
+    return SetUtc(utc);
 }
 
 bool RtcStartedBoard()

@@ -16,6 +16,7 @@ How the agent deck's screens are built on the Sticky. It covers the model and th
 | 8 | [Traps](#8-traps) | Symptoms and their causes |
 | 9 | [Open items](#9-open-items) | What the person or the next stage settles |
 | 10 | [The link](#10-the-link) | The bridge's records in and the answers out on the cable: the line, the protocol, the role, the lost link, the mock |
+| 11 | [The battery, the settings kept and the clock](#11-the-battery-the-settings-kept-and-the-clock) | The gauge read, the settings in NVS, the RTC in UTC and the time zone, setting the time |
 
 ---
 
@@ -38,6 +39,7 @@ flowchart LR
 | File | Holds |
 | --- | --- |
 | `agent_deck.cpp` | `Install()`: claims home (`app_hooks::ClaimHome`), registers the routes and the deck's sounds in a `kBoardUp` step, and starts the link in a `kReady` step: the queue off the cable's reader task and its drain on LVGL's (§10.1) |
+| `deck_store.h`, `.cpp` | The settings kept in NVS and the time zone's TZ (§11) |
 | `deck_link.h`, `.cpp` | The link to the bridge: the line's framing and CRC, the hello, each record into the model, the answers out and their resends, the lost link (§10) |
 | `deck_model.h`, `.cpp` | The records, the queue, the observers, the settings, the battery, the Wi-Fi record and its asks, the standby page's state |
 | `deck_rules.h` | The rules with no LVGL: the words, the page order, the count, the moves, where a request leaves to, the battery's words, the zones, the standby page's words, the list avatars' pick |
@@ -336,8 +338,8 @@ The deck's home is the root; the hardware test is `hw.home`, which the console's
 | The off frame (§4.10), built as drafted: the chip, the mascot at rest, `Hold OK to turn on.` | Open | The person's look on the glass |
 | The link over Wi-Fi: joining, pairing on the cable, the TLS session and the Mac finding the deck by mDNS | Open | The logic port's Wi-Fi stage |
 | With the mock day off, the Wi-Fi page's buttons ask a listener nobody sets: the page waits on them | Open | The logic port's Wi-Fi stage |
-| The battery reads `--%`: the board's gauge is not read yet, and the mock's figures play only with the day | Open | The logic port's battery and settings stage |
-| The settings keep Auto sleep, the time zone and the Wi-Fi switch in the model only: the glass does not sleep by it and the clock does not follow the zone | Open | The logic port's battery and settings stage |
+| Auto sleep is kept but nothing follows it: the glass does not sleep by it | Open | The logic port's sleep stage, and the person on how the deck sleeps |
+| The clock is set only by the hardware test's Clock screen or the console's `time` word; the network sets it with the Wi-Fi stage (SNTP) | Open | The logic port's Wi-Fi stage |
 | The Wi-Fi page draws only the wrong-password failure; the deck's other failures, the Mac asked and the bridge pairing steps come with the Wi-Fi stage | Open | The logic port's Wi-Fi stage |
 | The panel goes to standby after 1 s without a refresh (`kStandbyAfterMs`), and a stepped line's steps are 1 s apart, so each step may wake it; and a long line's steps, one partial a second for its three passes, bring the full refresh about every 20 s of moving (§4.11) | Open | The person, on the glass, with the battery and the ghost the loop leaves |
 | The 15 s Connect wait, the snapshot's 1 s quiet (`kSnapshotQuietMs`) and the mock's 3 s answers are the model's, the rules' and the mock's timings, not DESIGN motion tokens | Open | The person |
@@ -383,3 +385,47 @@ flowchart LR
 - **The host test** (`tests/host/deck_link_lvgl_test.cpp`) plays the bridge's records into the real model: the framing and CRC, every record, the lines dropped, the role, the resends and acks, the question with no room, the lost link `[HOST]`.
 - **On the board, the link works with the bridge on the Mac** — on a V1.0, the deck shows the live data, the connected cue sounds with no agent-start, answers from the deck reach the terminal, and a lost link returns to `Connecting…` (the person, 2026-11-26).
 - **A bridge has been seen to keep a port that is gone and never open the next one** — on 2026-11-26 it held the unplugged V2.0's port, its `/health` said `"deck": false`, and the V1.0 waited on `Connecting…`. Restarting the bridge brought the link; restarting the deck did not (`tests/bench/boardport.py` notes it with the bench's own traps).
+
+---
+
+## 11. The battery, the settings kept and the clock
+
+**The deck reads the gauge every 30 s, keeps its four settings in NVS, and tells the time from the RTC, which keeps UTC, through the
+settings' time zone.** `agent_deck.cpp` loads the settings in its `kBoardUp` step, before anything is drawn. Its `kReady` step watches
+them and starts the battery's timer. The clock's place is empty until the time is known (the person, 2026-11-26).
+
+### 11.1 The battery
+
+- **Every `kBatteryReadMs`, 30 s, the gauge's percent and the charger's state go into the model** — `devices::ReadBattery` reads the
+  BQ27220, and its `charging` is the BQ25616's `STAT` low (STICKY_HARDWARE_SPECS §5.4). The Battery row words them (§4.7).
+- **With no gauge or a missed read, the last reading stands** — `--%` until the first one.
+- **While the mock day plays, its own readings stand** — `mock::Playing()` holds the gauge's off.
+
+### 11.2 The settings kept
+
+- **Sound, Auto sleep, the time zone and the Wi-Fi switch are kept, a byte each, in NVS namespace `deck`** — keys `sound`,
+  `auto_sleep`, `time_zone` and `wifi` (`deck_store.cpp`).
+- **A change is written `store::kSaveDelayMs`, 1 s, after the last one** — a run of presses is one flash write. The write runs on
+  LVGL's task, whose stack is internal RAM, as a flash write needs.
+- **Power writes a change still waiting at once** — `store::Flush()` runs before the leave frame, so the last press is kept.
+- **A value kept off its range loads as the nearest one the setting offers** — Auto sleep to its step of five, the zone to the list's
+  last; one never kept starts as the model's own.
+- **Auto sleep is kept, but nothing follows it yet** (§9).
+
+### 11.3 The clock
+
+- **The RTC keeps UTC** (the person, 2026-11-26). `devices::Init` sets the system's clock from it at boot; `time()` and
+  `localtime_r()` then run, local by the TZ (STICKY_HARDWARE_SPECS §4).
+- **The time zone is a POSIX TZ** — `rules::kTimeZonePosix`, fifteen rules. Each changes to and from summer time at its region's own
+  hour, which a rule must name when it is not 02:00 local: all of Europe changes at once, 01:00 UTC, and Australia's summer ends at
+  03:00 local. `store::ApplyZone` sets it at load and as the setting changes.
+- **A time before `devices::kKnownAfter`, 2023-11-14, is no time at all** — an RTC never set, or one that lost its supply, leaves the
+  clock's place empty (`devices::ReadLocalTime` returns `ESP_ERR_NOT_FOUND`).
+- **An RTC set before the deck kept UTC holds local time, and reads shifted by the zone's offset** — Pacific by 8 hours. Setting
+  the time once, by the `time` word or the Clock screen, puts it right.
+- **The hardware test's Clock screen sets local time** — `devices::SetLocalTime` turns it into UTC by the zone, seconds at 0.
+- **From the Mac, the console's `time <unix seconds>` sets it**:
+  `python3 tests/bench/console_word.py "time $(date +%s)"` — until the network sets it with the Wi-Fi stage (§9).
+- **The host tests** — `utc_time_test.cpp` checks the RTC's calendar as UTC seconds against Python's `calendar.timegm`;
+  `deck_model_lvgl_test.cpp` checks each zone's local time on both sides of its 2026 changes against Python's `zoneinfo`;
+  `deck_screens_lvgl_test.cpp` checks the store's write, load and ranges, the zone's TZ, and the battery's reads `[HOST]`.

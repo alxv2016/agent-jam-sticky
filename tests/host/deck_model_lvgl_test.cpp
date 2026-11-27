@@ -11,6 +11,8 @@
 // Build and run: bash tests/host/run.sh deck_model
 
 #include <cstdio>
+#include <cstdlib>
+#include <ctime>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -700,6 +702,58 @@ void TestDayPlays()
 
 }  // namespace
 
+// Each zone's POSIX TZ against the tz database: the local time on both sides of each summer-time change in 2026, from Python's zoneinfo
+// (STICKY_AGENT_DECK §11). Europe changes at 01:00 UTC, Australia's summer ends at 03:00 local: a rule with no hour of its own would
+// change at 02:00 local and miss them.
+void TestZones()
+{
+    std::printf("time zones\n");
+    struct Case {
+        int zone;
+        time_t utc;
+        int hour;
+        int minute;
+    };
+    constexpr Case kCases[] = {
+        {7, 1774745940, 0, 59},   // London 2026-03-29 00:59 UTC: 00:59 GMT
+        {7, 1774746000, 2, 0},    // 01:00 UTC: 02:00 BST
+        {7, 1792889940, 1, 59},   // 2026-10-25 00:59 UTC: 01:59 BST
+        {7, 1792890000, 1, 0},    // 01:00 UTC: 01:00 GMT
+        {8, 1774745940, 1, 59},   // Berlin: 01:59 CET
+        {8, 1774746000, 3, 0},    // 03:00 CEST
+        {8, 1792889940, 2, 59},   // 02:59 CEST
+        {8, 1792890000, 2, 0},    // 02:00 CET
+        {9, 1774745940, 2, 59},   // Helsinki: 02:59 EET
+        {9, 1774746000, 4, 0},    // 04:00 EEST
+        {9, 1792889940, 3, 59},   // 03:59 EEST
+        {9, 1792890000, 3, 0},    // 03:00 EET
+        {12, 1775318340, 2, 59},  // Sydney 2026-04-04 15:59 UTC: 02:59 AEDT
+        {12, 1775318400, 2, 0},   // 16:00 UTC: 02:00 AEST
+        {12, 1791043140, 1, 59},  // 2026-10-03 15:59 UTC: 01:59 AEST
+        {12, 1791043200, 3, 0},   // 16:00 UTC: 03:00 AEDT
+        {13, 1775320140, 2, 59},  // Adelaide 2026-04-04 16:29 UTC: 02:59 ACDT
+        {13, 1775320200, 2, 0},   // 16:30 UTC: 02:00 ACST
+        {13, 1791044940, 1, 59},  // 2026-10-03 16:29 UTC: 01:59 ACST
+        {13, 1791045000, 3, 0},   // 16:30 UTC: 03:00 ACDT
+        {0, 1772963940, 1, 59},   // Los Angeles 2026-03-08 09:59 UTC: 01:59 PST
+        {0, 1772964000, 3, 0},    // 10:00 UTC: 03:00 PDT
+        {0, 1793523540, 1, 59},   // 2026-11-01 08:59 UTC: 01:59 PDT
+        {0, 1793523600, 1, 0},    // 09:00 UTC: 01:00 PST
+    };
+    for (const Case &c : kCases) {
+        setenv("TZ", rules::kTimeZonePosix[c.zone], 1);
+        tzset();
+        std::tm local{};
+        localtime_r(&c.utc, &local);
+        Check(local.tm_hour == c.hour && local.tm_min == c.minute,
+              std::string(rules::kTimeZones[c.zone]) + " at " + std::to_string(static_cast<long long>(c.utc)) + ": " +
+                  std::to_string(c.hour) + ":" + std::to_string(c.minute) + ", read " + std::to_string(local.tm_hour) + ":" +
+                  std::to_string(local.tm_min));
+    }
+    unsetenv("TZ");
+    tzset();
+}
+
 int main()
 {
     lv_init();
@@ -711,6 +765,7 @@ int main()
     TestDayData();
     TestDayPlays();
     TestInPsram();
+    TestZones();
     std::printf("%d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

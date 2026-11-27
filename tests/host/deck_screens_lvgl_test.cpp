@@ -29,6 +29,7 @@
 #include "../../components/agent_deck/deck_model.h"
 #include "../../components/agent_deck/deck_rules.h"
 #include "../../components/agent_deck/deck_stage.h"
+#include "../../components/agent_deck/deck_store.h"
 #include "../../components/agent_deck/deck_ui.h"
 #include "../../components/agent_deck/home_screen.h"
 #include "../../components/agent_deck/off_frame.h"
@@ -38,6 +39,7 @@
 #include "../../components/app_shell/screen_home.h"
 #include "design_tokens.h"
 #include "esp_heap_caps.h"
+#include "nvs.h"
 #include "devices.h"
 #include "mascot_voice.h"
 #include "power_leave.h"
@@ -157,7 +159,15 @@ bool WriteLine(const char *text, size_t len)
 }  // namespace uart_line
 
 namespace devices {
-esp_err_t ReadClock(std::tm *out)
+Battery s_battery_reading{};  // what the gauge reads here; percent 0 until a test sets one
+int s_battery_reads = 0;
+esp_err_t ReadBattery(Battery *out)
+{
+    ++s_battery_reads;
+    *out = s_battery_reading;
+    return s_battery_reading.percent > 0 ? ESP_OK : ESP_ERR_INVALID_STATE;
+}
+esp_err_t ReadLocalTime(std::tm *out)
 {
     *out = {};
     out->tm_year = 2025 - 1900;
@@ -3243,6 +3253,67 @@ void TestCableLine()
     Settle();
 }
 
+// The settings kept and the battery read (deck_store.cpp, agent_deck.cpp; STICKY_AGENT_DECK §11), after TestCableLine has run the kReady
+// step: a change written once, kSaveDelayMs after the last of a run; the zone's TZ at once; what was kept loaded back, each to its
+// range; the gauge's reading into the model every 30 s, and not while the mock day plays its own.
+void TestKept()
+{
+    std::printf("the settings kept and the battery\n");
+    const int commits = g_host_nvs.commits;
+    model::SetAutoSleepMinutes(40);
+    Advance(300);
+    model::SetAutoSleepMinutes(45);
+    model::SetTimeZone(10);
+    Check(std::string(std::getenv("TZ")) == "JST-9", "a zone chosen is the clock's at once: Japan's TZ");
+    Advance(600);
+    Check(g_host_nvs.commits == commits, "nothing written while the run of changes goes on");
+    Advance(600);
+    Check(g_host_nvs.commits == commits + 1 && g_host_nvs.values["deck/auto_sleep"] == 45 && g_host_nvs.values["deck/time_zone"] == 10,
+          "the run written once, a second after its last change");
+    model::SetSoundOn(false);
+    Advance(1100);
+    Check(g_host_nvs.values["deck/sound"] == 0, "the sound switch kept as it changes");
+    model::SetWifiOn(false);
+    const int before_flush = g_host_nvs.commits;
+    store::Flush();
+    Check(g_host_nvs.commits == before_flush + 1 && g_host_nvs.values["deck/wifi"] == 0,
+          "a change still waiting is written at once by a flush, as before a power-off");
+    store::Flush();
+    Advance(1100);
+    Check(g_host_nvs.commits == before_flush + 1, "and once only: nothing waits after it");
+    model::SetWifiOn(true);
+    Advance(1100);
+
+    g_host_nvs.values["deck/auto_sleep"] = 47;
+    g_host_nvs.values["deck/time_zone"] = 99;
+    g_host_nvs.values["deck/sound"] = 1;
+    g_host_nvs.values["deck/wifi"] = 0;
+    Check(store::Load() && model::AutoSleepMinutes() == 45 && model::TimeZone() == model::kTimeZones - 1 && model::SoundOn() &&
+              !model::WifiOn(),
+          "what was kept loads back, a value off its range to the nearest the setting offers");
+    Check(std::string(std::getenv("TZ")) == "AWST-8", "and the loaded zone is the clock's");
+    g_host_nvs.fail_open = true;
+    Check(!store::Load() && model::AutoSleepMinutes() == 45, "NVS unreadable: the settings stand as they are");
+    g_host_nvs.fail_open = false;
+
+    devices::s_battery_reading = {};
+    devices::s_battery_reading.percent = 62;
+    devices::s_battery_reading.charging = true;
+    Advance(30 * 1000);
+    Check(model::GetBattery().percent == 62 && model::GetBattery().charging, "the gauge read every 30 s: 62 %, charging");
+    Check(mock::Start(), "the mock day starts");
+    devices::s_battery_reading.percent = 11;
+    Advance(30 * 1000);
+    Check(model::GetBattery().percent != 11, "while the mock day plays, its readings stand, not the gauge's 11 %");
+    mock::Stop();
+
+    model::SetSoundOn(true);
+    model::SetAutoSleepMinutes(model::kAutoSleepStart);
+    model::SetTimeZone(0);
+    model::SetWifiOn(true);
+    Advance(1100);
+}
+
 }  // namespace
 
 int main()
@@ -3297,6 +3368,7 @@ int main()
     TestVoice();
     TestEventSounds();
     TestCableLine();
+    TestKept();
     std::printf("%d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

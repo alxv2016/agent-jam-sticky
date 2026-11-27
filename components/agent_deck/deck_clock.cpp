@@ -22,9 +22,10 @@ void Clock::Update()
     if (label_ == nullptr) {
         return;
     }
+    // The local time by the settings' zone, or nothing while the time is not known: no wrong date on the glass (STICKY_AGENT_DECK §11).
     std::tm now{};
     char text[32] = {};
-    if (devices::ReadClock(&now) == ESP_OK) {
+    if (devices::ReadLocalTime(&now) == ESP_OK) {
         rules::FormatClock(text, sizeof text, now);
     }
     if (std::strcmp(text, text_) != 0) {

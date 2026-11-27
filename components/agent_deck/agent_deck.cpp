@@ -10,6 +10,7 @@
 #include "deck_mock.h"
 #include "deck_model.h"
 #include "deck_rules.h"
+#include "deck_store.h"
 #include "devices.h"
 #include "home_screen.h"
 #include "lvgl.h"
@@ -104,16 +105,53 @@ void OnModel(const model::Change &change, void *)
     SoundChange(change);
 }
 
-// A kBoardUp step, before anything is drawn: the routes are reachable by the time home is (APP_ARCHITECTURE §3); the buzzer
-// follows the sound setting from then on.
+// A kBoardUp step, before anything is drawn: the settings kept, so the first frame shows them (STICKY_AGENT_DECK §11); the routes
+// reachable by the time home is (APP_ARCHITECTURE §3); the buzzer following the sound setting from then on.
 void AddRoutes()
 {
+    store::Load();
     devices::SetMuted(!model::SoundOn());
     if (model::Subscribe(OnModel, nullptr) == 0) {
         ESP_LOGE(kTag, "no room to follow the sound setting: the buzzer stays as it is");
     }
     if (router::AddRoutes({kRoutes, sizeof(kRoutes) / sizeof(kRoutes[0])}) != ESP_OK) {
         ESP_LOGE(kTag, "the deck's routes were refused: its screens open nothing");
+    }
+}
+
+// --- The battery and the settings kept (STICKY_AGENT_DECK §11) -------------------------------------------------------------------------
+
+// How often the gauge is read: the percent moves about 1 % in a few minutes of use, and the charger's state shows within this.
+constexpr uint32_t kBatteryReadMs = 30 * 1000;
+
+// On LVGL's task: the gauge's percent and the charger's state into the model. While the mock day plays, its own readings stand.
+void ReadBattery(lv_timer_t *)
+{
+    if (mock::Playing()) {
+        return;
+    }
+    devices::Battery reading;
+    if (devices::ReadBattery(&reading) != ESP_OK) {
+        return;  // no gauge, or a read missed: the last reading stands, or `--%`
+    }
+    model::SetBattery({reading.percent, reading.charging});
+}
+
+// A kReady step: the settings watched and written as they change, the battery read now and every kBatteryReadMs.
+void StartKeeping()
+{
+    lvgl_display::Lock();
+    const bool watched = store::Watch();
+    lv_timer_t *battery = lv_timer_create(ReadBattery, kBatteryReadMs, nullptr);
+    if (battery != nullptr) {
+        ReadBattery(battery);
+    }
+    lvgl_display::Unlock();
+    if (!watched) {
+        ESP_LOGE(kTag, "the settings are not kept: no observer or timer to give");
+    }
+    if (battery == nullptr) {
+        ESP_LOGE(kTag, "no timer for the battery: it reads --%%");
     }
 }
 
@@ -248,6 +286,7 @@ void Install()
 {
     app_hooks::ClaimHome({home::Create, home::Enter, home::Exit, home::Covered});
     app_hooks::OnBoot(app_hooks::Phase::kBoardUp, AddRoutes);
+    app_hooks::OnBoot(app_hooks::Phase::kReady, StartKeeping);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartLink);
 }
 

@@ -201,8 +201,8 @@ inline constexpr int kAutoSleepStart = 30;
 int AutoSleepMinutes();
 void SetAutoSleepMinutes(int minutes);
 
-// The time zone, an index into the fifteen of rules::kTimeZones, Pacific at first. Kept here; the clock follows it when the logic port
-// applies it (STICKY_AGENT_DECK §9).
+// The time zone, an index into the fifteen of rules::kTimeZones, Pacific at first; the clock follows it as deck_store applies its TZ
+// (STICKY_AGENT_DECK §11).
 inline constexpr int kTimeZones = 15;
 int TimeZone();
 void SetTimeZone(int index);

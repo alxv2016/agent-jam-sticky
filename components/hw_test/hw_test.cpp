@@ -1630,7 +1630,7 @@ void FillSensors(lv_timer_t * = nullptr)
     char clock[48] = "RTC: absent";
     std::tm t{};
     if (devices::ReadClock(&t) == ESP_OK) {
-        std::strftime(clock, sizeof(clock), "RTC %Y-%m-%d %H:%M:%S", &t);
+        std::strftime(clock, sizeof(clock), "UTC %Y-%m-%d %H:%M:%S", &t);
     }
     lv_label_set_text_fmt(s_sensors_label, "%s\n%s\n%s", ambient, motion, clock);
 }
@@ -1659,8 +1659,8 @@ void EnterSensors(void *)
 // --- Clock ------------------------------------------------------------------------------------------------------
 
 // "Now 08:12", read once as the screen opens and again after a set (no ticking, so no repaint runs under an open
-// roller), the Hour and Minute rollers — 24-hour until a 12 or 24 hour setting exists — and Set, which writes them to
-// the RTC with seconds at 0 and the date as read, then says so on the status line. A roller kept changes only the
+// roller), the Hour and Minute rollers — 24-hour until a 12 or 24 hour setting exists — and Set, which writes them as
+// local time, seconds at 0 and the date as read, to the RTC in UTC, then says so on the status line. A roller kept changes only the
 // screen's draft, never the RTC.
 struct ClockScreen {
     lv_obj_t *now = nullptr;
@@ -1671,9 +1671,10 @@ struct ClockScreen {
 };
 ClockScreen s_clock;
 
+// The local time, by the deck's time zone: the RTC keeps UTC (STICKY_AGENT_DECK §11).
 bool ReadRtc(std::tm *out)
 {
-    return devices::ReadClock(out) == ESP_OK;
+    return devices::ReadLocalTime(out) == ESP_OK;
 }
 
 // "Now 08:12" for the RTC's reading, or "Now not set" when it reads nothing.
@@ -1692,7 +1693,7 @@ void ShowClockNow(const std::tm *reading)
 void OnSetClock(lv_event_t *)
 {
     const clock_rules::SetOutcome out = clock_rules::Set(
-        ReadRtc, [](const std::tm &when) { return devices::SetClock(when) == ESP_OK; }, s_clock.dated ? &s_clock.date : nullptr,
+        ReadRtc, [](const std::tm &when) { return devices::SetLocalTime(when) == ESP_OK; }, s_clock.dated ? &s_clock.date : nullptr,
         widgets::RollerValue(s_clock.hour), widgets::RollerValue(s_clock.minute));
     if (!out.ok) {
         router::Say(router::StatusKind::kError, "Could not set the clock");
@@ -2269,6 +2270,26 @@ void MeasureBand()
     }
 }
 
+// `time <unix seconds>`: the time from the Mac on the cable — `date +%s` — until the network sets it (STICKY_AGENT_DECK §11).
+void SetTimeWord(const char *arg)
+{
+    char *end = nullptr;
+    const long long seconds = std::strtoll(arg, &end, 10);
+    if (end == arg || *end != '\0') {
+        std::printf("time: a Unix time in seconds, as `date +%%s` prints it\n");
+        return;
+    }
+    const esp_err_t err = devices::SetUtc(static_cast<time_t>(seconds));
+    std::tm local{};
+    if (devices::ReadLocalTime(&local) == ESP_OK) {
+        char words[32];
+        std::strftime(words, sizeof words, "%Y-%m-%d %H:%M %Z", &local);
+        std::printf("time: %s%s\n", words, err == ESP_OK ? "" : ", the RTC not set");
+    } else {
+        std::printf("time: not set (%s)\n", esp_err_to_name(err));
+    }
+}
+
 void SoundCommand(const char *arg)
 {
     using devices::sound::kSounds;
@@ -2361,9 +2382,11 @@ void ConsoleTask(void *)
             PressKeys(line + 4);
         } else if (std::strcmp(line, "sound") == 0 || std::strncmp(line, "sound ", 6) == 0) {
             SoundCommand(line[5] == ' ' ? line + 6 : "");
+        } else if (std::strcmp(line, "time") == 0 || std::strncmp(line, "time ", 5) == 0) {
+            SetTimeWord(line[4] == ' ' ? line + 5 : "");
         } else if (std::strcmp(line, "help") == 0) {
-            std::printf("commands: bench, anim, hw, mock, pages [n], stop, speed [n], key up|down|ok|hold [n], sound [name|band], shot, "
-                        "help\n");
+            std::printf("commands: bench, anim, hw, mock, pages [n], stop, speed [n], key up|down|ok|hold [n], sound [name|band], "
+                        "time <unix seconds>, shot, help\n");
         } else if (line[0] != '\0') {
             ESP_LOGW(kTag, "console: unknown command (try: help)");
         }

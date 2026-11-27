@@ -515,6 +515,11 @@ bool Start()
     return true;
 }
 
+bool Playing()
+{
+    return s_mock.timer != nullptr;
+}
+
 void Stop()
 {
     if (s_mock.timer != nullptr) {

@@ -54,6 +54,8 @@ const Step *Day(size_t *count);
 bool Start();
 // Stops the timer; the model keeps what it holds.
 void Stop();
+// Whether the day plays: the battery's own readings wait while it does, as the day plays its own.
+bool Playing();
 
 // The request id the mock gives request n on this loop of the day: unique per loop, so a request of one day never answers another's.
 uint32_t RequestId(uint32_t loop, int n);
