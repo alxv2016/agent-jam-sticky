@@ -611,7 +611,7 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
 | The mascot's music — the typing, the spin, the success, the wave and the thinking — in time with its move under the moments (§13) | Open | Heard on the board |
 | The mascot's greys, provisional until the person sees the mascot on the glass (§13) | Open | The demo page seen on a V1.0 and a V2.0 |
 | The select sheet with no outline and its chosen row on `band` (§12): whether its partial close leaves a ghost where the dithered row stood, and whether its edge holds over a dithered field, card or chip | Open | The sheet opened and closed on a V1.0 and a V2.0 |
-| The inverted glass (§2.4): whether partial refreshes leave more traces on a black page, whether the one-in-eight card reads as a grey and not lines, and whether the panel's border shows white round the black | Open | Invert screen walked on a V1.0 and a V2.0 |
+| The inverted glass (§2.4): whether partial refreshes leave more traces on a black page, whether the one-in-eight card reads as a grey and not lines, and whether the panel's border shows white round the black; on a greyscale frame `GrayLevel` reads the sparse codes as white, so a disabled control's words draw black, not the one-bit frame's light grey | Open | Invert screen walked on a V1.0 and a V2.0; a greyscale page with a disabled control |
 | A reduced-motion setting for Claude's mascot — its branch the move's end pose alone, its moment with it (MASCOT §6) — since the moves run at the glass's pace and only the demo page plays them; the widget's `lv_anim_start` carries an `a11y-exception` until then | Open | The first screen other than the hardware test's demo page that shows the mascot moving |
 
 ## 9. The ring outside and the ported widgets
