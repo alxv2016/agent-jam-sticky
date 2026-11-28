@@ -21,9 +21,11 @@ ROOT = Path(__file__).resolve().parents[2]
 DESIGN = ROOT / "DESIGN.md"
 HEADER = ROOT / "components/design_tokens/include/design_tokens.h"
 
-# A colour in the header is its level: the four panel greys 0 to 3, and the two sparse dithers 4 and 5 — no panel level,
-# a fill only (STICKY_DESIGN_TOKENS §2.1).
-LEVELS = {"#000000": 0, "#555555": 1, "#AAAAAA": 2, "#FFFFFF": 3, "#F8F8F8": 4, "#F0F0F0": 5}
+# A colour in the header is its level: the four panel greys 0 to 3, the two sparse dithers 4 and 5, and the mascot's four fades
+# 6 to 9 — no panel level, fills only (STICKY_DESIGN_TOKENS §2.1, §4.1).
+LEVELS = {"#000000": 0, "#555555": 1, "#AAAAAA": 2, "#FFFFFF": 3, "#F8F8F8": 4, "#F0F0F0": 5,
+          # the mascot's four fades, each by its top's average in linear light (glass_rules.h kFades)
+          "#B3B3B3": 6, "#7C7C7C": 7, "#DADADA": 8, "#CACACA": 9}
 
 # The front matter's keys that are no token in the header: the brief's own metadata, and the components, which are
 # compositions of token refs that widgets build — their refs land on tokens this check compares.

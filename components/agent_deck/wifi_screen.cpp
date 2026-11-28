@@ -374,7 +374,8 @@ private:
         }
         lv_obj_move_to_index(list.root, -1);  // the facts over their cards
         lv_obj_t *l = nullptr, *r = nullptr;
-        Halves("Back", ButtonVariant::kOutline, OnBack, "Disconnect", ButtonVariant::kOutline, OnDisconnect, &l, &r);
+        // Disconnect the page's action, black, Back the outline beside it (the person, 2026-11-28).
+        Halves("Back", ButtonVariant::kOutline, OnBack, "Disconnect", ButtonVariant::kAction, OnDisconnect, &l, &r);
         primary_ = net;
     }
 

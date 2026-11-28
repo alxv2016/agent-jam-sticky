@@ -205,7 +205,7 @@ void TestDialog()
     Check(Area(buttons).y1 - (Area(message).y2 + 1) == dt::kSpacingGroup, "the message stands group, 24, over the buttons (box to box)");
 }
 
-// A status block's title stands `pair-md`, 16, over its description between their font boxes.
+// A status block's title stands `pair-sm`, 8, over its `caption` line between their font boxes, as every label-over-caption pair.
 void TestStatusBlock()
 {
     std::printf("the status block's pair\n");
@@ -214,7 +214,7 @@ void TestStatusBlock()
     lv_obj_t *words = lv_obj_get_child(block, 1);
     lv_obj_t *title = lv_obj_get_child(words, 0);
     lv_obj_t *description = lv_obj_get_child(words, 1);
-    Check(FontBoxGap(title, description) == dt::kSpacingPairMd, "the title stands pair-md, 16, over its description (font boxes)");
+    Check(FontBoxGap(title, description) == dt::kSpacingPairSm, "the title stands pair-sm, 8, over its caption line (font boxes)");
 }
 
 // A status block's words stand at one x whatever its mark: `edge` + `status-mark-slot` + `lg`, the mark flush left in

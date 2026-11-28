@@ -4,27 +4,27 @@
     "ui-designer": {
       "hierarchy": {
         "label": "Hierarchy, type pairing",
-        "weight": 16.2
+        "weight": 19.4
       },
       "spacing": {
         "label": "Spacing rhythm, grouping",
-        "weight": 16.1
+        "weight": 15.5
       },
       "consistency": {
         "label": "Consistency across screens",
-        "weight": 31.1
+        "weight": 30
       },
       "balance": {
         "label": "Balance, alignment, white space",
-        "weight": 12.2
+        "weight": 11.7
       },
       "state": {
         "label": "Clarity of state and feedback",
-        "weight": 12.2
+        "weight": 11.7
       },
       "medium": {
         "label": "Fit to the medium: e-ink cost, ghosting",
-        "weight": 12.2
+        "weight": 11.7
       }
     },
     "ux-designer": {
@@ -179,6 +179,23 @@
         "balance": 12.2,
         "state": 12.2,
         "medium": 12.2
+      }
+    },
+    {
+      "at": "2026-11-28T13:12:31",
+      "judge": "ui-designer",
+      "dimension": "hierarchy",
+      "from": 16.2,
+      "to": 19.4,
+      "why": "taste miss",
+      "words": "Design rule, a primary action or CTA should always be the black primary button while a secondary or supporting action is the outline. The flow of information follows the UX standards in eye scanning in a Z pattern for information hiearchy. In a window or container is represented by a border the Z pattern always flow information to end with the primary action",
+      "weights": {
+        "hierarchy": 19.4,
+        "spacing": 15.5,
+        "consistency": 30,
+        "balance": 11.7,
+        "state": 11.7,
+        "medium": 11.7
       }
     }
   ]

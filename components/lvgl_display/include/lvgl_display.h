@@ -35,6 +35,11 @@ enum class Refresh : uint8_t { kNone, kPartial, kFull, kGray };
 
 // The next frame is drawn as a full refresh, then partials resume (STICKY_DESIGN_TOKENS §5).
 void RequestFull();
+// THE MASCOT'S FADES (glass_rules.h kFades; STICKY_DESIGN_TOKENS §4.1): a mascot's root, in whose frame area — its box and the room it
+// draws past it — the glass finds the mascot's top row and its feet in each frame, so its fade codes draw lit from above; taken off
+// as the root is deleted. `dot`: the glass pixels a side of its dither's dot spans, so a bigger mascot has bigger dots. On LVGL's task.
+void AddFade(lv_obj_t *root, int dot = 1);
+void RemoveFade(lv_obj_t *root);
 // The dither's phase now, 0 to kDitherPhases - 1 (glass_rules.h), which each full refresh steps: a page can move what it redraws
 // most with it — the agent deck's mascot — so its edges fall on other pixels too (STICKY_DESIGN_TOKENS §4.1). On LVGL's task.
 int DitherPhase();

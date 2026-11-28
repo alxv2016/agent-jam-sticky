@@ -1282,24 +1282,21 @@ void TestWaitingList()
     Check(count != nullptr, "four sessions (web-shop, docs-site, Plan, Explore), oldest first");
     CheckTucked(title, count, "the count");
     Check(lv_obj_get_style_text_color(count, LV_PART_MAIN).blue == ui::Fill(dt::kColorTextQuiet).blue, "in quiet words");
-    Check(lv_obj_get_style_text_font(count, LV_PART_MAIN) == ui::Font(ui::Type::kCaptionRegular) && lv_obj_get_style_text_font(count, LV_PART_MAIN) == ui::Bitcount(26, 400),
-          "the count line in caption-regular, 26 px regular, keeping its quiet colour");
-    Check(lv_obj_get_style_text_font(title, LV_PART_MAIN) == ui::Bitcount(30, 600) && lv_obj_get_style_text_font(count, LV_PART_MAIN) != ui::Bitcount(26, 600),
-          "so the heading over it differs in size and weight: 30 px semibold over 26 px regular, never 26 px semibold");
-    Check(lv_obj_get_height(count) == ui::LineBox(ui::Type::kCaptionRegular) && ui::LineBox(ui::Type::kCaptionRegular) == ui::LineBox(ui::Type::kCaption),
-          "on the same 32 px line the caption stood on");
+    Check(lv_obj_get_style_text_font(count, LV_PART_MAIN) == ui::Font(ui::Type::kCaption) && lv_obj_get_style_text_font(count, LV_PART_MAIN) == ui::Bitcount(26, 600),
+          "the count line in caption, 26 px semibold, never the regular weight, keeping its quiet colour (the person, 2026-11-28)");
+    Check(lv_obj_get_style_text_font(title, LV_PART_MAIN) == ui::Bitcount(30, 600), "the heading over it 30 px semibold: a step in size and in grey");
+    Check(lv_obj_get_height(count) == ui::LineBox(ui::Type::kCaption), "on caption's 32 px line");
     lv_obj_t *first = Text("web-shop");
     lv_obj_t *second = Text("docs-site");
     Check(first != nullptr && second != nullptr && Y(first) < Y(second), "the agent with the oldest request first");
-    Check(lv_obj_get_style_text_font(first, LV_PART_MAIN) == ui::Font(ui::Type::kBody), "the names in body, regular, 30 px");
+    Check(lv_obj_get_style_text_font(first, LV_PART_MAIN) == ui::Bitcount(30, 600), "the names 30 px semibold, never the regular weight");
     lv_obj_t *facts = nullptr;
     for (uint32_t s_ = 0; s_ < 30 && facts == nullptr; ++s_) {
         facts = Text("Bash \xE2\x80\xA2 " + std::to_string(s_) + "s");
     }
     Check(facts != nullptr, "each row says what its agent asks and how long it has waited");
-    Check(facts != nullptr && lv_obj_get_style_text_font(facts, LV_PART_MAIN) == ui::Font(ui::Type::kCaptionRegular) &&
-              lv_obj_get_style_text_font(first, LV_PART_MAIN) == ui::Font(ui::Type::kBody),
-          "the facts line in caption-regular, 26 px regular, under the names in body");
+    Check(facts != nullptr && lv_obj_get_style_text_font(facts, LV_PART_MAIN) == ui::Font(ui::Type::kCaption),
+          "the facts line in caption, 26 px semibold, under the names");
     lv_obj_t *dismiss = lv_obj_get_parent(Text("Dismiss"));
     const lv_area_t d = Area(dismiss);
     Check(d.y1 == L::kAnswersTop && std::abs((d.x1 + d.x2) / 2 - kW / 2) <= 1 && lv_area_get_width(&d) == dt::kSpacingButtonWidth, "Dismiss centred at y 704");
@@ -1805,8 +1802,9 @@ SettingsStops TestSettingsPage()
     const int home_y = Y(home::Look().chip);
     (void)home_y;
     // The foot's Settings icon opens it, and Back goes back to home.
+    const int fulls_before = s_full_requests;
     PressOn(home::Look().settings);
-    Check(router::Depth() == 2, "the Settings icon opens the settings over home");
+    Check(router::Depth() == 2 && s_full_requests > fulls_before, "the Settings icon opens the settings over home, as a full refresh");
     Dump("settings_opened");
 
     // The page: heading and clock, no status bar; every control's words in caption, the Sound label's size.
@@ -1821,7 +1819,7 @@ SettingsStops TestSettingsPage()
     lv_obj_t *charged = Text("Charged \xE2\x80\xA2 84%");
     Check(charged != nullptr && Is(charged, ui::Type::kCaption), "the battery row reads Charged \xE2\x80\xA2 84%, in caption");
     Check(Text("Studio") != nullptr && Text("Connected") != nullptr, "the joined network's row says Studio, Connected");
-    Check(Is(Text("Studio"), ui::Type::kCaptionStrong) && Is(Text("Connected"), ui::Type::kCaptionRegular), "the settings' row: the name in caption-strong over its status in caption-regular");
+    Check(Is(Text("Studio"), ui::Type::kCaptionStrong) && Is(Text("Connected"), ui::Type::kCaption), "the settings' row: the name in caption-strong over its status in caption");
 
     // The rows: the three toggles together, the network, the dropdown, the slider, the reading — one column, each a target or more apart.
     lv_obj_t *sound = lv_group_get_obj_by_index(s_group, 0);  // the toggle, the walk's first stop
@@ -1986,6 +1984,17 @@ void TestSettingsSlider()
     }
 }
 
+// Every option, chosen or not, in the field's own role, `caption`: the regular `body` read as another font (the person, 2026-11-28).
+void CheckZoneSheetRole()
+{
+    lv_obj_t *chosen = Text("Pacific"), *other = Text("Mountain");
+    Check(chosen != nullptr && other != nullptr && lv_obj_get_style_text_font(chosen, LV_PART_MAIN) == ui::Font(ui::Type::kCaption) &&
+              lv_obj_get_style_text_font(other, LV_PART_MAIN) == ui::Font(ui::Type::kCaption),
+          "every zone, chosen or not, in the settings' own role, caption");
+}
+
+void TestSettingsLeaves();
+
 // Time zone: the kit's dropdown over the kit's select sheet of fifteen zones; no page of its own.
 void TestSettingsSheetAndRows(const SettingsStops &st)
 {
@@ -1993,6 +2002,7 @@ void TestSettingsSheetAndRows(const SettingsStops &st)
     PressOn(ControlOf(Text("Time zone")));
     Check(widgets::SelectSheetOpen() && router::Depth() == 2, "OK opens the kit's select sheet, not a Time zone page");
     Dump("settings_zone_sheet");
+    CheckZoneSheetRole();
     Check(Text("Mountain") != nullptr && Text("Central") != nullptr, "the sheet lists the zones, Pacific chosen");
     lv_group_focus_next(s_group);
     Settle();
@@ -2023,7 +2033,12 @@ void TestSettingsSheetAndRows(const SettingsStops &st)
     Dump("settings_low_battery");
     model::SetBattery({84, false});
     Settle();
+    TestSettingsLeaves();
+}
 
+// The network opens the Wi-Fi page, the hardware test its home in the settings' place, and the settings open again from home's foot.
+void TestSettingsLeaves()
+{
     // The network opens the Wi-Fi page; Back from it returns here, on the row.
     PressOn(ControlOf(Text("Studio")));
     Check(router::Depth() == 3 && Text("Wi-Fi") != nullptr && Text("Disconnect") != nullptr, "the network row opens the Wi-Fi page");
@@ -2059,8 +2074,10 @@ void TestSettingsBack()
     PressOn(lv_group_get_obj_by_index(s_group, 0));  // the walk's first stop: Sound's toggle
     Check(!model::SoundOn(), "Sound off in the settings");
     lv_obj_t *back = Button("Back");
+    const int fulls_before = s_full_requests;
     PressOn(back);
     Check(router::Depth() == 1, "Back returns to home");
+    Check(s_full_requests > fulls_before, "and leaving them is a full refresh too");
     Check(!lv_obj_has_state(home::Look().sound, LV_STATE_CHECKED), "home's foot Sound shows off: the one setting, followed as home comes back");
     PressOn(home::Look().sound);
     Check(model::SoundOn() && lv_obj_has_state(home::Look().sound, LV_STATE_CHECKED), "and the foot turns it on again");
@@ -2098,7 +2115,7 @@ lv_obj_t *TestWifiJoined()
     Check(Text("Forget") == nullptr, "no Forget button on the page");
     lv_obj_t *ip = Text("192.168.1.42");
     Check(ip != nullptr && Is(ip, ui::Type::kCaption) && Is(Text("IP"), ui::Type::kCaptionStrong), "a fact's label in caption-strong over its value in caption, one size down");
-    Check(Is(Text("Studio"), ui::Type::kCaptionStrong) && Is(Text("Connected"), ui::Type::kCaptionRegular), "the joined network's name in caption-strong over its status in caption-regular");
+    Check(Is(Text("Studio"), ui::Type::kCaptionStrong) && Is(Text("Connected"), ui::Type::kCaption), "the joined network's name in caption-strong over its status in caption");
     lv_obj_t *back = Button("Back");
     lv_obj_t *disconnect = Button("Disconnect");
     Check(back != nullptr && disconnect != nullptr && X(back) == dt::kSpacingEdge && Y(back) == L::kAnswersTop && lv_obj_get_width(back) == L::kHalfW &&
@@ -2118,6 +2135,7 @@ void TestWifiForgetAndWalk(lv_obj_t *net)
 {
     PressOn(net);
     Check(widgets::DialogOpen() && Text("Forget Studio?") != nullptr && Text("Forget") != nullptr, "the network opens the Forget dialog");
+    Check(X(Button("Cancel")) < X(Button("Forget")), "Cancel on the left, Forget on the right: the Z ends on the action (DESIGN → Button)");
     Check(Focused() == Button("Cancel"), "it opens on Cancel, as a destructive action does");
     Dump("wifi_forget");
     Press(LV_KEY_ENTER);
@@ -2616,7 +2634,8 @@ void TestStandbyLook()
     Check(connect != nullptr && Y(connect) == L::kReviewTop && lv_obj_get_width(connect) == dt::kSpacingButtonWidth &&
               std::abs(X(connect) + lv_obj_get_width(connect) / 2 - kW / 2) <= 1,
           "Connect where Review stands, 212 wide, centred");
-    Check(lv_obj_get_style_border_width(connect, LV_PART_MAIN) == dt::kSpacingStrokeDefault, "an outline button");
+    Check(lv_color_luminance(lv_obj_get_style_bg_color(connect, LV_PART_MAIN)) < 64 && lv_obj_get_style_bg_opa(connect, LV_PART_MAIN) == LV_OPA_COVER,
+          "the action button, black: the page's one call to action (DESIGN → Button)");
     Check(Ringed(Focused()) && Focused() == p.stop, "Connect is ringed as it appears: one OK connects");
     Check(p.dots == nullptr || lv_obj_has_flag(p.dots, LV_OBJ_FLAG_HIDDEN), "the foot has no page dots");
     Check(p.link != nullptr && p.wifi != nullptr && p.sound != nullptr && p.settings != nullptr && p.power != nullptr, "the foot keeps the link and the four icons");
@@ -3115,25 +3134,20 @@ void DumpAvatarCycle()
 
 // --- Stepped lines ---------------------------------------------------------------------------------------------------------------------
 
-// Whether a line's label holds `words` at its start: the words themselves, or — a line standing after its passes — the words' first
-// characters with LVGL's three full stops in place of the rest.
-bool HoldsWords(const std::string &held, const std::string &words)
+// Whether a line's label holds `words` at its start: the words themselves, or — a line standing after its passes, `stopped` — their start,
+// whole words.
+bool HoldsWords(const std::string &held, const std::string &words, bool stopped)
 {
-    if (held.rfind(words, 0) == 0) {
-        return true;
-    }
-    const std::string stops = "...";
-    return held.size() > stops.size() && held.compare(held.size() - stops.size(), stops.size(), stops) == 0 &&
-           words.rfind(held.substr(0, held.size() - stops.size()), 0) == 0;
+    return held.rfind(words, 0) == 0 || (stopped && !held.empty() && words.rfind(held, 0) == 0);
 }
 
 // The stepped line whose words begin `words`, under `root`: the box widgets::MakeMarquee made (its label, in its window, holds the words
-// once, twice with a gap when they step, or once ending in dots when they stand after their passes).
+// once, twice with a gap when they step, or their start in whole words when they stand after their passes).
 lv_obj_t *FindLine(lv_obj_t *root, const std::string &words)
 {
     if (widgets::ProbeMarquee(root).valid && lv_obj_get_child_count(root) > 0) {
         lv_obj_t *label = lv_obj_get_child(lv_obj_get_child(root, 0), 0);
-        if (HoldsWords(lv_label_get_text(label), words)) {
+        if (HoldsWords(lv_label_get_text(label), words, widgets::ProbeMarquee(root).stopped)) {
             return root;
         }
     }
@@ -3198,9 +3212,9 @@ lv_obj_t *LabelOf(const std::string &words)
     return line != nullptr ? lv_obj_get_child(lv_obj_get_child(line, 0), 0) : nullptr;
 }
 
-// The line stands after its passes in LVGL's dots: the words once, cut where the room ends with three full stops in place of the rest,
-// the label the room's width and inside the box, as the dotted label it replaces.
-bool EndsInDots(const std::string &words)
+// The line stands after its passes in whole words: its start, ending where a word ends — a space next, or a hyphen, slash or underscore last —
+// with no dots, the label inside the box.
+bool StandsInWords(const std::string &words)
 {
     lv_obj_t *line = Line(words), *label = LabelOf(words);
     if (line == nullptr || label == nullptr) {
@@ -3208,8 +3222,10 @@ bool EndsInDots(const std::string &words)
     }
     const std::string held = lv_label_get_text(label);
     const lv_area_t box = Area(line), at = Area(label);
-    return widgets::ProbeMarquee(line).stopped && lv_label_get_long_mode(label) == LV_LABEL_LONG_MODE_DOTS && held.size() < words.size() &&
-           held.compare(held.size() - 3, 3, "...") == 0 && lv_area_get_width(&at) == lv_area_get_width(&box) && at.x1 == box.x1 && at.x2 <= box.x2;
+    const bool at_break = !held.empty() && held.size() < words.size() &&
+                          (words[held.size()] == ' ' || held.back() == '-' || held.back() == '/' || held.back() == '_');
+    return widgets::ProbeMarquee(line).stopped && words.rfind(held, 0) == 0 && at_break && held.find("...") == std::string::npos &&
+           at.x1 == box.x1 && at.x2 <= box.x2;
 }
 
 // The line steps: its label holds the words twice, a gap between, as wide as they are.
@@ -3316,7 +3332,7 @@ void TestSteppedSubagentAndList()
           "after its three passes the name rests at its start: a row is a control");
     const int quiet = StepsSeen(kLongName, 12 * 1000);
     Check(quiet == 0, "and a rebuild does not start it again");
-    Check(EndsInDots(kLongName) && EndsInDots(kLongTool), "a row's stopped name and facts end in dots too");
+    Check(StandsInWords(kLongName) && StandsInWords(kLongTool), "a row's stopped name and facts stand in whole words too");
     // Focus leaves the row and comes back: the lines hold their words twice again and step.
     lv_obj_t *row = ControlOf(Line(kLongName));
     lv_group_focus_obj(Button("Dismiss"));
@@ -3324,7 +3340,7 @@ void TestSteppedSubagentAndList()
     lv_group_focus_obj(row);
     Advance(1100);
     Check(Begun(kLongName) && HoldsTwice(kLongName), "focus arriving on the row begins its name again, the dots gone for the words twice");
-    Check(!EndsInDots(kLongTool), "and its facts, which count the wait, no longer end in dots");
+    Check(!StandsInWords(kLongTool), "and its facts, which count the wait, no longer stand still");
 }
 
 // A request's tool, as long.
@@ -3391,7 +3407,7 @@ void TestSteppedReadingsStop()
     Check(ControlOf(Line(kLongName)) == nullptr && ControlOf(Line(kLongDoing)) == nullptr, "its name and doing line are readings, in no control");
     Advance(std::max(UntilStanding(kLongName), UntilStanding(kLongDoing)));
     Check(Standing(kLongName) && Standing(kLongDoing), "after three passes the name and the doing line stand at their start");
-    Check(EndsInDots(kLongName) && EndsInDots(kLongDoing), "each ending in dots, never cut mid-word with no mark");
+    Check(StandsInWords(kLongName) && StandsInWords(kLongDoing), "each in whole words, no dots and no half word");
     Dump("session_standing");
     const int moved = StepsSeen(kLongName, 12 * 1000) + StepsSeen(kLongDoing, 12 * 1000);
     Check(moved == 0, "and stand there through the page's rebuilds, however long: " + std::to_string(moved) + " steps in 24 s");
@@ -3400,10 +3416,10 @@ void TestSteppedReadingsStop()
     const char *fresh = "Bash: cd web-shop && npm run build && npm run deploy -- --prod";
     model::SetAgent(Agent(1, 0, kLongName, model::AgentState::kWorking, 252, fresh, 63, 126000));
     Check(Begun("Bash: cd web-shop") && Standing(kLongName), "new words on the doing line begin it again, resting first, and the name stands on");
-    Check(HoldsTwice(fresh) && EndsInDots(kLongName), "the new line holds its words twice to step, the name still ends in dots");
+    Check(HoldsTwice(fresh) && StandsInWords(kLongName), "the new line holds its words twice to step, the name still stands in whole words");
     const int again = StepsSeen("Bash: cd web-shop", 4000 + 3000);
     Check(again >= 1 && StepsSeen("Bash: cd web-shop", UntilStanding("Bash: cd web-shop")) >= 1, "it steps after its rest: " + std::to_string(again));
-    Check(Standing("Bash: cd web-shop") && EndsInDots(fresh), "and stands again after its passes, in dots");
+    Check(Standing("Bash: cd web-shop") && StandsInWords(fresh), "and stands again after its passes, in whole words");
 }
 
 // The page turned to, and the screen entered, begin the readings again.

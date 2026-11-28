@@ -12,6 +12,7 @@
 
 #ifdef ESP_PLATFORM
 #include "board_config.h"
+#include "lvgl_display.h"
 static_assert(widgets::theme::kScreenWidth == board_config::kScreenWidth &&
                   widgets::theme::kScreenHeight == board_config::kScreenHeight,
               "the mascot's glass is the board's portrait screen");
@@ -893,36 +894,80 @@ int32_t idle_outro_at(int32_t s, uint32_t d, uint32_t *finishes)
 }
 
 /*
- * THE ROUTE OFF THE GLASS — the owner's rule (DESIGN → The mascot → On the glass), as they corrected it watching the
- * glass, 2026-11-07: a move that travels sideways — the walk, the skip — goes on from home off one side of the glass
- * until he is wholly gone, comes back from wholly past the other side and travels on, the same way, across the data
- * column's lines to home. Never on both sides at once: the travel jumps the moment he is gone, by the whole route, so
- * he is wholly past the far side. Every frame, gait and step keeps its timing and pace; only the route is longer. In px
- * at kFinishRefCell, from home (the page's mascot: theme::kMascotCentreX on the theme::kScreenWidth glass) to his right
- * edge wholly past the left side, and from wholly past the right side to home, a cell of room each for a lean or a
- * squash.
+ * THE ROUTE ON THE GLASS — the person, 2026-11-28: "in the idle and skip animations don't let him go off the screen, he should
+ * remain within the screen's boundary and randomly skip or walk left or right and turns around when he hits the screen's
+ * boundary" — a full sweep, and at each wall a stop, a look back and off again (their picks). A move that travels sideways —
+ * the walk, the skip — goes from home the way it picked (travel_dir()) to that wall, turns, crosses to the other wall, turns,
+ * and comes home. In px at kFinishRefCell: the walls stand kRouteWall either side of home, half a cell inside the glass's
+ * edge, room for a lean or a squash; each turn takes kTurnStrides of the move's strides in place.
  */
-constexpr int32_t to_ref(int32_t px) { return (px * kFinishRefCell + theme::kMascotCell - 1) / theme::kMascotCell; }
 constexpr int32_t kMascotHalfWidth = theme::kMascotCols * theme::kMascotCell / 2;
-constexpr int32_t kRouteOff = to_ref(theme::kMascotCentreX + kMascotHalfWidth + theme::kMascotCell);
-constexpr int32_t kRouteBack = to_ref(theme::kScreenWidth - theme::kMascotCentreX + kMascotHalfWidth + theme::kMascotCell);
-/* Whole strides of `per` px covering the route; its length. */
-constexpr int32_t route_strides(int32_t per) { return (kRouteOff + kRouteBack + per - 1) / per; }
+constexpr int32_t kRouteWall = (theme::kMascotCentreX - kMascotHalfWidth - theme::kMascotCell / 2) * kFinishRefCell / theme::kMascotCell;
+constexpr int32_t kTurnStrides = 2;
+/* Whole strides of `per` px covering the sweep: out to a wall, across, home, and the two turns in place; its length. */
+constexpr int32_t route_strides(int32_t per) { return 4 * kRouteWall / per + 2 * kTurnStrides; }
 
-/*
- * Where travel `raw` (px at kFinishRefCell, from home, ≤ 0 as the keys write it: going left) shows on the glass along a
- * route `span` long, `dir` the way he goes. Left (-1): itself until he is wholly past the left side, then the whole
- * route on — wholly past the right side, coming home. RIGHT (1) — the owner's ask, 2026-11-07, each move's way picked
- * at random (travel_dir()): the mirror, `raw` turned round, off past the right side and back in from wholly past the
- * left, the route's jump where he is wholly gone (kRouteBack that way, kRouteOff this), so never on both sides at once.
- * The same keys, so the same gait, pace and timing either way.
- */
-constexpr int32_t on_route(int32_t raw, int32_t span, int dir = -1)
+/* Where travel `raw` (px at kFinishRefCell, from home, ≤ 0 as the keys write it) stands along a sweep `span` long of `per` px
+ * strides, going `dir` first: `at` the px from home, `heading` the way he faces, `turn` ‰ through a wall's turn (-1 when
+ * not in one) — the first half still facing the way he came, the second the way he goes next. Past the sweep's end, the way
+ * he came home, as the keys' last beats go on past home and back. */
+struct RouteAt {
+    int32_t at;
+    int heading;
+    int32_t turn;
+};
+constexpr RouteAt route_at(int32_t raw, int32_t span, int32_t per, int dir)
 {
-    if (dir < 0) {
-        return raw < -kRouteOff ? raw + span : raw;
+    const int32_t dwell = kTurnStrides * per;
+    const int32_t wall = (span - 2 * dwell) / 4;
+    const int32_t d = -raw;
+    if (d < wall) {
+        return {dir * d, dir, -1};
     }
-    return -raw > kRouteBack ? -raw - span : -raw;
+    if (d < wall + dwell) {
+        const int32_t q = (d - wall) * 1000 / dwell;
+        return {dir * wall, q < 500 ? dir : -dir, q};
+    }
+    if (d < 3 * wall + dwell) {
+        return {dir * wall - dir * (d - wall - dwell), -dir, -1};
+    }
+    if (d < 3 * wall + 2 * dwell) {
+        const int32_t q = (d - 3 * wall - dwell) * 1000 / dwell;
+        return {-dir * wall, q < 500 ? -dir : dir, q};
+    }
+    return {-dir * wall + dir * (d - 3 * wall - 2 * dwell), dir, -1};
+}
+constexpr int32_t on_route(int32_t raw, int32_t span, int32_t per, int dir) { return route_at(raw, span, per, dir).at; }
+/* The turn faces back at half its dwell, at each wall, either way: at a walk's stride of 10 and a span of 18 strides. */
+static_assert(route_at(-(35 + 9), 180, 10, -1).heading == -1 && route_at(-(35 + 11), 180, 10, -1).heading == 1 &&
+                  route_at(-(3 * 35 + 20 + 9), 180, 10, -1).heading == 1 && route_at(-(3 * 35 + 20 + 11), 180, 10, -1).heading == -1 &&
+                  route_at(-(35 + 11), 180, 10, 1).heading == -1,
+              "he turns round at half each wall's stop, and goes on the other way");
+
+/* AT A WALL — the person's "stop, look back, go": squashed against it as he stops, the lean gone, then springing back up as
+ * he turns to look the way he goes next; his feet planted, no step taken. */
+void turn_at_wall(PixelPose &f, int32_t q)
+{
+    f.lean = 0;
+    f.sway = 0;
+    f.lift = 0;
+    f.crouch = 0;
+    f.dust = 0;
+    f.look = -1;
+    f.raised = Raised::kNone;
+    f.knee_dir = 0;
+    f.left_row = 14;
+    f.right_row = 14;
+    if (q < 300) {
+        f.wide = 1110;
+        f.tall = 890;
+    } else if (q < 500) {
+        f.wide = 960;
+        f.tall = 1050;
+    } else {
+        f.wide = 1000;
+        f.tall = 1000;
+    }
 }
 
 /* HE FACES THE WAY HE GOES: a pose keyed for the left-going route, turned round for the right-going one — the lean, the
@@ -940,8 +985,9 @@ void face(PixelPose &f, int dir)
 /*
  * THE WALK (AGENT_DECK 9.3): now and then in the overview's idle — the walk's contact sheet's look, given the squishy
  * physics; the developer's choices of the draft at its real speed, 2026-10-29, on the owner's route, 2026-11-07.
- * Looking left and leaning to it; off he walks to the left, kWalkStride px a step as in the draft, off the glass and
- * back in from past its right side, on past home by kWalkPast px (kWalkSteps + kWalkPastSteps steps); stopping with the
+ * Looking left and leaning to it; off he walks the way he picked, kWalkStride px a step as in the draft, along the
+ * sweep on the glass (route_at(): a wall, a turn, the other wall, a turn), on past home by kWalkPast px (kWalkSteps +
+ * kWalkPastSteps steps); stopping with the
  * body carried past the feet, rocking back, settled, looking back home; then the hop home, its keys and timing kept as
  * they were, the owner's ask, 2026-11-07: the crouch, the hop home across, the feet swung out, a squashed landing, a
  * slide past home and the wobble, settled, looking at you. Each step lifts the other pair a pixel, every raised knee
@@ -967,21 +1013,21 @@ constexpr int32_t kWalkStepMs = 300;
 constexpr int32_t kWalkRaisedMs = 240; // the pair up, then the foot down
 constexpr int32_t kWalkStride = 10;    // the draft's four steps out, 40 px at kFinishRefCell
 constexpr int32_t kWalkFrom = 700;     // off he goes
+constexpr int32_t kSkipStrideRef = 16;  // the skip's stride, for react_track's route (kSkipStride)
 constexpr int32_t kWalkSteps = route_strides(kWalkStride);
 constexpr int32_t kWalkSpan = kWalkSteps * kWalkStride;
-constexpr int32_t kWalkPastSteps = 4; // on past home: the JC deck's kWalkFar, the hop home's length
+constexpr int32_t kWalkPastSteps = 2; // on past home, inside the wall: the hop home's length
 constexpr int32_t kWalkPast = kWalkPastSteps * kWalkStride;
 constexpr int32_t kWalkPastMs = kWalkFrom + (kWalkSteps + kWalkPastSteps) * kWalkStepMs; // past home, the last foot down
 constexpr auto kWalkHome = static_cast<int16_t>(-kWalkSpan);
 /* Raw travel `px` short of home on the way back, past it (the JC deck's hop keys' x, from home toward where he stops).
  * */
 constexpr int16_t past_home(int32_t px) { return static_cast<int16_t>(-kWalkSpan - px); }
-static_assert(kWalkSpan - kRouteOff >= kRouteBack, "the walk comes back from wholly past the far side");
-static_assert(on_route(-(kRouteOff + 1), kWalkSpan) >= kRouteBack && on_route(-(kRouteBack + 1), kWalkSpan, 1) <= -kRouteOff,
-              "either way, the jump lands him wholly past the far side");
-static_assert(on_route(past_home(kWalkPast + 1), kWalkSpan) == -(kWalkPast + 1) &&
-                  on_route(past_home(kWalkPast + 1), kWalkSpan, 1) == kWalkPast + 1,
-              "past home, either way, he is back on the glass's near side of the jump");
+static_assert((kWalkSpan - 2 * kTurnStrides * kWalkStride) % 4 == 0, "the walk's walls stand a whole px from home, so it ends there");
+static_assert(on_route(-kWalkSpan, kWalkSpan, kWalkStride, -1) == 0 && on_route(-kWalkSpan, kWalkSpan, kWalkStride, 1) == 0,
+              "either way, the sweep ends at home");
+static_assert(kWalkPast <= (kWalkSpan - 2 * kTurnStrides * kWalkStride) / 4, "past home he stays inside the wall");
+static_assert((kWalkSpan - 2 * kTurnStrides * kWalkStride) / 4 <= kRouteWall, "the walk's walls stand inside the glass");
 constexpr WalkKey kWalk[] = {
     {0, 0, 0, 0, 0, 0, 1000, 1000, 0, 0, Ease::kLinear},
     {300, 0, 0, 0, 0, 0, 1000, 1000, 0, 0, Ease::kLinear},
@@ -1034,7 +1080,8 @@ PixelPose walk_pose_at(int32_t t, int32_t cell, int dir)
     const int32_t span = b.t - a.t;
     const int32_t x = ease(b.ease, std::clamp<int32_t>(t - a.t, 0, span) * 1000 / span);
     const auto at = [&](int32_t from, int32_t to) { return from + scale(to - from, x, 1000); };
-    f.travel = scale(on_route(at(a.x, b.x), kWalkSpan, dir), cell, kFinishRefCell);
+    const RouteAt route = route_at(at(a.x, b.x), kWalkSpan, kWalkStride, dir);
+    f.travel = scale(route.at, cell, kFinishRefCell);
     f.lift = scale(at(a.lift, b.lift), cell, kFinishRefCell);
     f.sway = scale(at(a.sway, b.sway), cell, kFinishRefCell);
     f.crouch = scale(at(a.crouch, b.crouch), cell, kFinishRefCell);
@@ -1070,7 +1117,10 @@ PixelPose walk_pose_at(int32_t t, int32_t cell, int dir)
             f.right_row = static_cast<int8_t>(k % 2 == 0 ? 15 : 13);
         }
     }
-    face(f, dir);
+    if (route.turn >= 0) {
+        turn_at_wall(f, route.turn);
+    }
+    face(f, route.heading);
     return f;
 }
 
@@ -1311,7 +1361,7 @@ PixelPose look_outro_at(const LookPlan &p, int32_t s, uint32_t d, int32_t cell, 
 }
 
 /* THE OVERVIEW'S IDLING, AT RANDOM — the developer's asks, 2026-10-29 and 2026-10-30: its time in stretches of three
- * idle loops — two until the walk took the owner's route off the glass and back, 2026-11-07, and outgrew them — each
+ * idle loops, which the walk's and the skip's sweep on the glass fit (route_at()) — each
  * stretch the loops, the walk and a rest, or the look-around and a rest, at even odds, picked by a hash
  * of the stretch's number so the simulator draws the same frames twice (HOST_SIMULATOR 3.1); half the stretches that
  * are the two loops, by a hash of when the idle began too, so each run of it differs, are the skip and a rest instead.
@@ -1485,8 +1535,9 @@ struct ReactKey {
     Ease ease;
 };
 
-/* `route` the skip's whole route (on_route()), 0 for a move in place; `dir` the way along it. */
-void react_track(PixelPose &f, const ReactKey *keys, size_t N, int32_t t, int32_t cell, int32_t route, int dir = -1)
+/* `route` the skip's whole sweep (route_at()), 0 for a move in place; `dir` the way it goes first; `where` takes where along it. */
+void react_track(PixelPose &f, const ReactKey *keys, size_t N, int32_t t, int32_t cell, int32_t route, int dir = -1,
+                 RouteAt *where = nullptr)
 {
     size_t i = 0;
     while (i + 2 < N && keys[i + 1].t <= t) {
@@ -1497,7 +1548,11 @@ void react_track(PixelPose &f, const ReactKey *keys, size_t N, int32_t t, int32_
     const int32_t span = b.t - a.t;
     const int32_t x = ease(b.ease, std::clamp<int32_t>(t - a.t, 0, span) * 1000 / span);
     const auto at = [&](int32_t from, int32_t to) { return from + scale(to - from, x, 1000); };
-    f.travel = scale(route > 0 ? on_route(at(a.x, b.x), route, dir) : at(a.x, b.x), cell, kFinishRefCell);
+    const RouteAt r = route > 0 ? route_at(at(a.x, b.x), route, kSkipStrideRef, dir) : RouteAt{at(a.x, b.x), dir, -1};
+    if (where != nullptr) {
+        *where = r;
+    }
+    f.travel = scale(r.at, cell, kFinishRefCell);
     f.lift = scale(at(a.lift, b.lift), cell, kFinishRefCell);
     f.crouch = scale(at(a.crouch, b.crouch), cell, kFinishRefCell);
     f.lean = at(a.lean, b.lean);
@@ -1533,7 +1588,7 @@ void arms_up(PixelPose &f)
  * THE SKIP — a new agent arrived, or now and then in the idle: from home, a squashed wind-up looking left; then skips
  * to the left, each pushed off one pair stretched and leaning in, that pair's knees up toward the skip, the hands
  * swinging against the legs, landing on the other pair squashed, kSkipHopMs and kSkipStride px apart as in the draft —
- * off the glass and back in from past its right side on the owner's route, 2026-11-07, kSkipCount of them — the last a
+ * along the sweep on the glass, turning at each wall (route_at()), kSkipCount of them — the last a
  * little bigger, a squashed landing home, a slide past home and the settle; then turned to you, ^ ^, hello. Every
  * landing rings on in the body, tall, squat, tall, dying away (kSkipJiggle) — the developer's ask.
  * theme::kMascotSkipMs.
@@ -1545,7 +1600,9 @@ constexpr int32_t kSkipCount = route_strides(kSkipStride);
 constexpr int32_t kSkipSpan = kSkipCount * kSkipStride;
 constexpr int32_t kSkipLandAt = 350; // into a skip: landed
 constexpr int32_t kSkipHomeMs = kSkipWindUp + (kSkipCount - 1) * kSkipHopMs + kSkipLandAt;
-static_assert(kSkipSpan - kRouteOff >= kRouteBack, "the skip comes back from wholly past the far side");
+static_assert(kSkipStride == kSkipStrideRef, "react_track's stride is the skip's");
+static_assert((kSkipSpan - 2 * kTurnStrides * kSkipStride) % 4 == 0, "the skip's walls stand a whole px from home, so it ends there");
+static_assert((kSkipSpan - 2 * kTurnStrides * kSkipStride) / 4 <= kRouteWall, "the skip's walls stand inside the glass");
 
 /*
  * THE SKIP TRIP (AGENT_DECK 9.3) — the owner's ask and their approved draft 4, 2026-11-10: now and then an idle skip
@@ -1639,9 +1696,9 @@ constexpr SkipKeys kSkipTrack = skip_keys();
 static_assert(kSkipTrack.n == kSkipKeys && kSkipTrack.k[kSkipKeys - 1].t == theme::kMascotSkipMs &&
                   kSkipHomeMs + 1000 == theme::kMascotSkipMs && skip_ms(-1) == theme::kMascotSkipMs,
               "the skip's keys run its length: home, and the draft's second of settle and hello");
-static_assert(skip_ms(12) == theme::kMascotSkipTripMs &&
-                  skip_keys(12).k[skip_keys(12).n - 1].t == theme::kMascotSkipTripMs &&
-                  skip_ms(12) - skip_ms(-1) == 3290,
+static_assert(skip_ms(8) == theme::kMascotSkipTripMs &&
+                  skip_keys(8).k[skip_keys(8).n - 1].t == theme::kMascotSkipTripMs &&
+                  skip_ms(8) - skip_ms(-1) == 3290,
               "the tripped skip runs its approved draft 4's length, the skip's and 3290 ms");
 constexpr int32_t kSkipAirFrom = 40;  // into a skip: off the ground, a pair's knees up
 constexpr int32_t kSkipAirTo = 330;
@@ -1657,7 +1714,7 @@ constexpr Ease kSkipJiggleEase[7] = {Ease::kLinear, Ease::kOut, Ease::kInOut, Ea
  * kMascotCell, measured on the simulator's frames, every 10 ms, the larger of the two ways: 144 ahead going right in
  * the second stagger, 91 behind going left in the head shake's sway); a skip whose catch puts that inside the margin
  * may trip, so going left it trips coming home across the data column (skips 12–18), going right on its way out (0–5) —
- * never with the route's jump inside the stumble, and always with a skip after it to carry on.
+ * never with a wall's turn inside the stumble, and always with a skip after it to carry on.
  */
 constexpr int32_t kTripAhead = 144;
 constexpr int32_t kTripBehind = 91;
@@ -1667,8 +1724,8 @@ constexpr bool trip_fits_band(int32_t trip, int dir)
         return false;
     }
     const int32_t raw = -(trip + 1) * kSkipStride;
-    const int32_t a = on_route(raw, kSkipSpan, dir);
-    if (on_route(raw - kSkipStride, kSkipSpan, dir) - a != dir * kSkipStride) {
+    const int32_t a = on_route(raw, kSkipSpan, kSkipStride, dir);
+    if (on_route(raw - kSkipStride, kSkipSpan, kSkipStride, dir) - a != dir * kSkipStride) {
         return false;
     }
     const int32_t x = theme::kMascotCentreX + a * theme::kMascotCell / kFinishRefCell;
@@ -1680,7 +1737,7 @@ constexpr bool trip_fits_band(int32_t trip, int dir)
 /*
  * WHERE A TRIP MAY HAPPEN ON THE ROUND GLASS (theme::kMascotTripsHomeward) — the owner, 2026-11-18: "The mascot can
  * continue to skip, but he should trip only when he's on screen so when he's able to return back to his position he
- * would trip there." He skips off and back in as ever, and trips only on the way home — past the route's jump — at a
+ * would trip there." He skips the sweep, and trips only on the way home — past the last wall's turn — at a
  * skip whose whole trip, from the catch through the stumble, the faceplant and the head shake to the wind-up after it,
  * lies inside the glass's circle a cell clear; then skips on home. The trip's reach from the catch's centre in px at
  * kFinishRefCell, the larger of the two ways, measured on the simulator's frames at cell 8 every 10 ms `[H]`
@@ -1709,11 +1766,11 @@ constexpr bool trip_fits_homeward(int32_t trip, int dir)
         return false;
     }
     const int32_t raw = -(trip + 1) * kSkipStride;
-    const int32_t a = on_route(raw, kSkipSpan, dir);
+    const int32_t a = on_route(raw, kSkipSpan, kSkipStride, dir);
     if (a == (dir < 0 ? raw : -raw)) {
         return false; /* still on the way out */
     }
-    if (on_route(raw - kSkipStride, kSkipSpan, dir) - a != dir * kSkipStride) {
+    if (on_route(raw - kSkipStride, kSkipSpan, kSkipStride, dir) - a != dir * kSkipStride) {
         return false;
     }
     const int32_t x = theme::kMascotCentreX + a * theme::kMascotCell / kFinishRefCell;
@@ -1824,7 +1881,8 @@ PixelPose skip_pose_at(int32_t t, int32_t cell, int dir, int32_t trip)
     PixelPose f = react_rest();
     SkipKeys tripped = {};
     const SkipKeys &keys = trip < 0 ? kSkipTrack : (tripped = skip_keys(trip));
-    react_track(f, keys.k.data(), keys.n, t, cell, kSkipSpan, dir);
+    RouteAt route = {0, dir, -1};
+    react_track(f, keys.k.data(), keys.n, t, cell, kSkipSpan, dir, &route);
     for (int32_t k = 0; k < kSkipCount; k++) {
         if (trip >= 0 && k == trip + 1) {
             continue;
@@ -1860,7 +1918,7 @@ PixelPose skip_pose_at(int32_t t, int32_t cell, int dir, int32_t trip)
             trip_stumble(f, u, trip, cell, dir);
         } else if (u < kTripBackU) { /* down: the faceplant's frames, standing in for every front-view part */
             f = react_rest();
-            f.travel = scale(on_route(-(trip + 2) * kSkipStride, kSkipSpan, dir), cell, kFinishRefCell);
+            f.travel = scale(on_route(-(trip + 2) * kSkipStride, kSkipSpan, kSkipStride, dir), cell, kFinishRefCell);
             f.look = -1;
             f.down = true;
             f.down_mirror = dir > 0;
@@ -1869,7 +1927,10 @@ PixelPose skip_pose_at(int32_t t, int32_t cell, int dir, int32_t trip)
         f.trip = true;
         f.trip_u = static_cast<int16_t>(u);
     }
-    face(f, dir);
+    if (route.turn >= 0) {
+        turn_at_wall(f, route.turn);
+    }
+    face(f, route.heading);
     return f;
 }
 
@@ -1910,7 +1971,7 @@ int32_t idle_skip_trip(uint32_t since, uint32_t stretch, int dir, int32_t stoppe
         return -1;
     }
     if (!kTripDrawnHere) {
-        return -1; /* no trip off the glass it was drawn on */
+        return -1; /* no trip where the glass has no room for it: the sweep's walls are too close (kMascotTrips) */
     }
     const TripBand band = trip_band(dir);
     const int32_t trip =
@@ -2825,9 +2886,9 @@ const Canvas &body_canvas(MascotMove move)
                                                                                                     : kFinishCanvas;
 }
 
-/* How far a move's travel takes the parts from the root, either way: the whole route off the glass and back, at the
+/* How far a move's travel takes the parts from the root, either way: the sweep's wall and a cell for a lean, at the
  * mascot's cell — past the most a walk or a skip goes (on_route()). */
-int32_t travel_reach(const Mascot &m) { return scale(kRouteOff + kRouteBack, m.cell, kFinishRefCell); }
+int32_t travel_reach(const Mascot &m) { return scale(kRouteWall + kFinishRefCell, m.cell, kFinishRefCell); }
 
 /*
  * The root's room past its box: a cell for the rig's squash and stretch; the laptop's reach while the work plays; the
@@ -4746,6 +4807,14 @@ Mascot make_mascot(lv_obj_t *parent, int32_t cell)
     make_rig(m);
     make_canvases(m);
     show(m, MascotMove::kRest);
+    /* The glass draws the body and its turned side lit from above, the fade found from this root's area in each frame
+     * (lvgl_display::AddFade; STICKY_DESIGN_TOKENS §4.1), and lets it go with the root. */
+#ifdef ESP_PLATFORM /* the host's tests read the frame through the flat greys (glass_rules.h WhiteCount) */
+    lvgl_display::AddFade(m.root, std::max<int32_t>(1, cell / theme::kMascotFadeDotCell));
+    lv_obj_add_event_cb(
+        m.root, [](lv_event_t *e) { lvgl_display::RemoveFade(static_cast<lv_obj_t *>(lv_event_get_target(e))); },
+        LV_EVENT_DELETE, nullptr);
+#endif
 
     auto *motion =
         new (std::nothrow) Motion{m, MascotMove::kRest, {}, false, -1, {0, 1000, 1000, 0, 0, 0}, theme::mascot_body(),

@@ -64,6 +64,7 @@ public:
             Rebuild();  // back from the Wi-Fi page: the network row may say something else
         }
         UpdateBattery();
+        lvgl_display::RequestFull();  // entered, from anywhere: a full refresh clears the partials' ghosting (STICKY_AGENT_DECK §4.7)
         fresh_ = false;
     }
 
@@ -71,6 +72,7 @@ public:
 
     void OnExit() override
     {
+        lvgl_display::RequestFull();  // left, for anywhere: the next screen is drawn full too (STICKY_AGENT_DECK §4.7)
         if (subscription_ != 0) {
             model::Unsubscribe(subscription_);
             subscription_ = 0;

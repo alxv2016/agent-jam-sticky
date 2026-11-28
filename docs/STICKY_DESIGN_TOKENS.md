@@ -85,6 +85,10 @@ their value on each refresh — the design check reads them (§7).
 | `colors.scale.primary.3` | `#FFFFFF` | `#FFFFFF` | Level 3 |
 | `colors.scale.sparse.sixteenth` | `#F8F8F8` | `#F8F8F8` | One black pixel in sixteen, as a dither on every refresh — no panel level; the words on a disabled control's face (§4) |
 | `colors.scale.sparse.eighth` | `#F0F0F0` | `#F0F0F0` | One black pixel in eight — a disabled row's name on the white page, and elevation 1's offset (§4) |
+| `colors.scale.fade.body` | `#B3B3B3` | `#B3B3B3` | The mascot's body fade, 29 white pixels in 64 at its top to black at its feet, the hex its top's average — as a dither on every refresh, no panel level (§4.1) |
+| `colors.scale.fade.shade` | `#7C7C7C` | `#7C7C7C` | Its turned-away side's fade, 13 in 64 to black (§4.1) |
+| `colors.scale.fade.faded-body` | `#DADADA` | `#DADADA` | A previous chat's body fade, 45 in 64 to 26 (§4.1) |
+| `colors.scale.fade.faded-shade` | `#CACACA` | `#CACACA` | Its turned-away side's fade, 38 in 64 to 13 (§4.1) |
 
 | Kind | Means | Paired in §2.2 |
 | --- | --- | --- |
@@ -118,8 +122,8 @@ their value on each refresh — the design check reads them (§7).
 | `colors.text-disabled` | exempt | `#F8F8F8` | `#F8F8F8` | Words, check, dot and glyph on a disabled control's light-dither face: the sparse dither of one black pixel in sixteen on every refresh (§4) — the value is the pattern's average, in linear light |
 | `colors.text-disabled-page` | exempt | `#F0F0F0` | `#F0F0F0` | A disabled row's name and state word, a disabled slider's knob and value, a disabled mark's dot — on the white: one black pixel in eight on every refresh |
 | `colors.text-quiet` | exempt | `#555555` | `#000000` | The agent deck's small supporting lines, `caption` in the dark dither on every refresh — a fill: a partial draws it as its dither, the partial column its solid value; 3.50 : 1 on the white, under the text floor by an argued exception (DESIGN → Exceptions → Quiet words; §2.3) |
-| `colors.mascot-body` | exempt | `#555555` | `#000000` | The mascot's body, hands and legs: the dark dither on every refresh, a level lighter than its shade and darker than its tint — provisional, refined on the glass — a fill: a partial draws it as its dither, the partial column its solid value (DESIGN → Colors → The mascot's greys) |
-| `colors.mascot-shade` | exempt | `#000000` | `#000000` | A side of the mascot turned away (DESIGN → Colors → The mascot's greys) |
+| `colors.mascot-body` | exempt | `#B3B3B3` | `#B3B3B3` | The mascot's body, hands and legs: lit from above, the body fade on every refresh, lighter than its shade's at every row (§4.1; DESIGN → Colors → The mascot's greys) |
+| `colors.mascot-shade` | exempt | `#7C7C7C` | `#7C7C7C` | A side of the mascot turned away: the darker fade on every refresh (§4.1; DESIGN → Colors → The mascot's greys) |
 | `colors.mascot-tint` | exempt | `#AAAAAA` | `#FFFFFF` | A hand in front of its body: the light dither — a fill: a partial draws it as its dither, the partial column its solid value (DESIGN → Colors → The mascot's greys) |
 | `colors.mascot-laptop` | exempt | `#AAAAAA` | `#FFFFFF` | The work's laptop — a fill: a partial draws it as its dither, the partial column its solid value (DESIGN → Colors → The mascot's greys) |
 | `colors.mascot-flag` | exempt | `#AAAAAA` | `#FFFFFF` | The finish's flag — a fill: a partial draws it as its dither, the partial column its solid value (DESIGN → Colors → The mascot's greys) |
@@ -130,8 +134,8 @@ their value on each refresh — the design check reads them (§7).
 | `colors.mascot-sweat` | exempt | `#AAAAAA` | `#FFFFFF` | The sweat's beads — a fill: a partial draws it as its dither, the partial column its solid value (DESIGN → Colors → The mascot's greys) |
 | `colors.mascot-confetti-a` | exempt | `#000000` | `#000000` | The celebrate's confetti, every other piece (DESIGN → Colors → The mascot's greys) |
 | `colors.mascot-confetti-b` | exempt | `#AAAAAA` | `#FFFFFF` | And the pieces between — a fill: a partial draws it as its dither, the partial column its solid value (DESIGN → Colors → The mascot's greys) |
-| `colors.mascot-faded-body` | exempt | `#AAAAAA` | `#FFFFFF` | A previous chat's mascot: its body — a fill: a partial draws it as its dither, the partial column its solid value (DESIGN → Colors → The mascot's greys) |
-| `colors.mascot-faded-shade` | exempt | `#555555` | `#000000` | Its shade — a fill: a partial draws it as its dither, the partial column its solid value (DESIGN → Colors → The mascot's greys) |
+| `colors.mascot-faded-body` | exempt | `#DADADA` | `#DADADA` | A previous chat's mascot: its body, the body's fade made lighter, on every refresh (§4.1; DESIGN → Colors → The mascot's greys) |
+| `colors.mascot-faded-shade` | exempt | `#CACACA` | `#CACACA` | Its shade, the shade's fade made lighter, on every refresh (§4.1; DESIGN → Colors → The mascot's greys) |
 | `colors.mascot-faded-tint` | exempt | `#F0F0F0` | `#F0F0F0` | Its tint: one black pixel in eight (DESIGN → Colors → The mascot's greys) |
 
 ### 2.2 Contrast pairs
@@ -312,21 +316,37 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
   `glass_rules.h`, with `OneBitWhite`, the pattern each draws; `tests/host` checks both) in LVGL's L8 frame.
   The codes are `lvgl_display::kDitherDark` (`0x56`) and `kDitherLight` (`0xAB`), one step above the plain greys.
   The one-bit packing (`PackMono`) draws them as patterns locked to the panel's pixel grid: level 1 one white pixel
-  in four, level 2 three in four. Every partial keeps them. Each full refresh steps their phase, one of four
+  in four, level 2 three in four. Every grey is the one 8 x 8 Bayer matrix at its count of white pixels in 64
+  (`kBayer8`, `BayerWhite`, `WhiteCount`): 16 and 48 for these two, 56 and 60 for the sparse two, so the patterns nest and
+  only the eighth's black pixels stagger (the person, 2026-11-28: "our 4 grey patterns should follow this dither as well").
+  Every partial keeps them. Each full refresh steps their phase, one of four
   (`NextDitherPhase`), and packs the whole screen again in it, so the dark dither's white pixel, and the light one's black
-  one, takes each corner of its two-by-two block in turn — hours of one move over a dither printed it in the glass
+  one, moves within its two-by-two lattice in turn — hours of one move over a dither printed it in the glass
   (STICKY_EPAPER_WAVEFORMS §6; the person, 2026-11-27). The agent deck's mascot drifts a pixel with the phase while it moves
   (`lvgl_display::DitherPhase`, STICKY_AGENT_DECK §6). A greyscale refresh reads the codes as the true greys. Text and
   lines take `ui::Level`, so their greys threshold to solid black or white. An anti-aliased edge pixel thresholds
   too, unless its blend lands exactly on a code, when it draws as the dither — rare, and why words sit only on the
   light dither. Both patterns read as distinct greys, and alike, on both boards `[SEEN]`.
+- **The mascot's body and its turned-away side are fades, lit from above** (DESIGN → Colors → The mascot's greys). Levels 6 to 9
+  fill with their own codes, `kDitherFadeBody` (`0x57`), `kDitherFadeShade` (`0x02`), `kDitherFadeFadedBody` (`0xAC`) and
+  `kDitherFadeFadedShade` (`0x58`), each one step from a plain grey or a dither, which nothing else draws with anti-aliasing off.
+  `kFades` gives each its count at the mascot's top row and at its feet — the body 29 to 0, the side 13 to 0, a previous chat's
+  45 to 26 and 38 to 13 — and `FadeCount` runs straight between them. Each dot of a fade's Bayer spans `dot` glass pixels a side
+  (`FadeWhite`), the mascot's cell over `kMascotFadeDotCell`, 12 px: 2 at home, 1 on the avatars. The widget registers its root
+  (`lvgl_display::AddFade`, taken off with the root), and at a frame's last flush the glass finds each mascot's rows: the
+  unbroken run of rows holding a fade code nearest its box's middle (`FindFadeRun`), so the fade squashes, stretches, crouches
+  and jumps with it, and the needs-you list's avatars, a row apart, are each their own. The frame's areas are packed together
+  then, and a mascot whose rows moved is packed whole. A fade code with no mascot found draws its old flat grey, and a greyscale
+  refresh reads each by its top two bits as that grey. `tests/host/glass_rules_test.cpp` checks the counts, the nesting, the
+  ends and the run `[HOST]`; the frame the V2.0 sends (`tests/bench/screenshot.py`) shows the typing mascot's body and side faded `[FW]`. The host's own screen
+  tests read the flat greys: the widget registers only on the board.
 - **Two sparse dithers are the one text drawn as a pattern** — a disabled control's words (DESIGN → Components → States →
   Disabled). The function `ui::Fill` gives levels 4 and 5 of the token header (`kColorTextDisabled`, `kColorTextDisabledPage`) their codes,
   `kDitherSixteenth` (`0xC1`) and `kDitherEighth` (`0xC2`). `OneBitWhite` takes the pixel's column and row on the
-  panel, not their parity. The sixteenth is black at every fourth column on every fourth row (one pixel in sixteen).
-  The eighth is black at every fourth column on every second row (one in eight). Each black pixel is one of the light
-  dither's, so words on the face are the face with its dots taken out, and the pattern never moves with what is drawn
-  over it.
+  panel. The sixteenth is the Bayer at 60 of 64, black where the threshold is 60 or more: one pixel in sixteen, on a
+  four-by-four lattice. The eighth is the Bayer at 56, black where it is 56 or more: one in eight, staggered. Each black
+  pixel is one of the light dither's, as the Bayer's counts nest, so words on the face are the face with its dots taken
+  out, and the pattern never moves with what is drawn over it.
   The codes sit in the top quarter of the grey range, mid-band, so a greyscale refresh reads both as white (images only,
   where no disabled control stands) and an anti-aliased edge rarely lands on one. The one-bit font draws every stroke
   pixel as the text colour, so a glyph keeps the pattern with no grey edge. `tests/host/disabled_words_lvgl_test.cpp`
@@ -567,7 +587,7 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
 - **A token's path becomes its symbol**: `colors.text-primary` → `kColorTextPrimary`, `spacing.target` →
   `kSpacingTarget`, `spacing.stroke.focus` → `kSpacingStrokeFocus`, `rounded.sm` → `kRoundedSm`.
 - **A colour is stored as its level, 0 to 3**, with the hex in a comment — `kColorTextSecondary = 1;  // #555555`; the
-  two sparse dithers are levels 4 and 5 (§2.1).
+  two sparse dithers are levels 4 and 5, and the mascot's four fades 6 to 9 (§2.1, §4.1).
 - **A motion token is one symbol holding its delay, the time the code waits** — `kMotionWaitIndicatorDelayMs`, or
   `kMotionStateChangeMs` where the delay is 0. Nothing animates, so every duration is 0 ms and every timing
   `steps(1, start)`, and a token that changes either needs its symbol decided first.
@@ -609,7 +629,7 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
 | The kit port's controls built and not yet seen on the glass: the checkbox and radio rows, the button icons, the horizontal pager, the roller with the Clock screen, the carousel with the Welcome screen, wrapping detail and radio rows, the escape chain's first link and slide-off; and whether a facts page's 432 × 480 ring leaves a ghost on either panel, and whether people press OK on a facts page and wait | Open | The kit page and the hardware test's screens walked on a V1.0 and a V2.0 |
 | When a mascot moment's sound lands against the ink's change: the offset from a refresh's start to the ink moving, which a moment waits for (§13) | Open | A bench measurement on a V1.0 and a V2.0 |
 | The mascot's music — the typing, the spin, the success, the wave and the thinking — in time with its move under the moments (§13) | Open | Heard on the board |
-| The mascot's greys, provisional until the person sees the mascot on the glass (§13) | Open | The demo page seen on a V1.0 and a V2.0 |
+| The mascot's fades on the glass (§4.1, §13): the person's look at the body and turned-side fades on the deck's screens, the needs-you avatars and the off frame, and the eighth's staggered dots | Open | The deck seen on a V1.0 and a V2.0 |
 | The select sheet with no outline and its chosen row on `band` (§12): whether its partial close leaves a ghost where the dithered row stood, and whether its edge holds over a dithered field, card or chip | Open | The sheet opened and closed on a V1.0 and a V2.0 |
 | The inverted glass (§2.4): whether partial refreshes leave more traces on a black page, whether the one-in-eight card reads as a grey and not lines, and whether the panel's border shows white round the black; on a greyscale frame `GrayLevel` reads the sparse codes as white, so a disabled control's words draw black, not the one-bit frame's light grey | Open | Invert screen walked on a V1.0 and a V2.0; a greyscale page with a disabled control |
 | A reduced-motion setting for Claude's mascot — its branch the move's end pose alone, its moment with it (MASCOT §6) — since the moves run at the glass's pace and only the demo page plays them; the widget's `lv_anim_start` carries an `a11y-exception` until then | Open | The first screen other than the hardware test's demo page that shows the mascot moving |
@@ -681,7 +701,7 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
 | Glyph beside words | icon 24, gap 9 | 34, 13 | art 40 (ink 18 to 33), 16 of white from its ink to the first letter | `icon`, `md` |
 | Checkbox, radio | — (the person's words: like the switch) | — | 44, `rounded.md` or full, edge 3 off, dot 16 | `check-size`, `check-dot`, `stroke.default` |
 | Scroll indicator | lane 6 × 176, gap 6, 7 from the glass | 8.5 × 249 | 8 × 248, gap 8, x 467 | `scroll-thumb`, `scroll-length`, `scroll-x`, `sm` |
-| Status block | mark 60, column gap 16, heading 22 over 16 | 85, 23 | mark drawn 85 tall, compiled at most 73 wide, flush left in a slot of 73, 24 from the slot to its words, so every block's words stand at x 121 (`edge` + 73 + `lg`); a block with no mark leaves the slot empty; heading `label` 30 over its description in `body` 30 on 40, `pair-md` apart | `status-mark`, `status-mark-slot`, `lg`, `pair-md` |
+| Status block | mark 60, column gap 16, heading over its line `pair-sm` | 85, 23 | mark drawn 85 tall, compiled at most 73 wide, flush left in a slot of 73, 24 from the slot to its words, so every block's words stand at x 121 (`edge` + 73 + `lg`); a block with no mark leaves the slot empty; heading `label` 30 over its description in `caption` 26 on 32, `pair-sm` apart | `status-mark`, `status-mark-slot`, `lg`, `pair-sm` |
 
   The deck's type sizes — 16, 18, 22 — are `caption` 26, `label` 30, `label` 30: the scale has 26 and then tens. Its names are
   `label_xs` and `label_sm`; its medium and bold are weights 600 and 700.
@@ -697,18 +717,18 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
   label code for `label`, `caption` and `caption-loose`, with odd and even spare pixels, dotted and wrapped `[D]`.
 - **A pair's gap is the gap between the two texts' own boxes.** The line boxes above add leading to each text, so a pair is glued
   with `widgets::detail::Glue` (`internal/glue.h`). It takes the leading back as a negative margin, and the column's `pad_row` is
-  then the gap between the font boxes. The dialog's title stands `pair-xl` over its message, and a status block's title `pair-md`
+  then the gap between the font boxes. The dialog's title stands `pair-xl` over its message, and a status block's title `pair-sm`
   over its description. `tests/host/section_gaps_lvgl_test.cpp` measures both, the heading's gaps, and the status block's
   words at one x and its marks within `status-mark-slot` `[D]`.
 - **The white between two texts** is `pair-sm`, 8 px, between a name's and its line's own boxes, or the two line boxes' leading
   where that is more. At 26 px on a 32 px line the leading is 8, `pair-sm` itself; a `caption-regular` line's font is shorter in
   its box, so it stands 10 under a `caption-strong` name. The host tests check each pair against the two `[HOST]`. A status block's
-  heading and its line stand 22 apart. A toggle row's or a checkbox row's reason stands so under its name only while it shows. The
+  heading and its line stand `pair-sm` apart between their font boxes. A toggle row's or a checkbox row's reason stands so under its name only while it shows. The
   row grows to hold it — 100 px for a toggle row whose reason wraps to two lines, 68 for a checkbox row's one — and is 64 without it.
 - **Heights on the host render** `[HOST]`: a row is 80 and a toggle row 64, its name, state word and toggle centred in it, the
   toggle 10 px above and below. A choice card is 132 with a name over two detail lines (16 + 36 + 2 × 32 + 16) and 172 with a
-  long name wrapped over its detail. A detail row is 84 (8 + 32 + 36 + 8). A status block's text is 119, a heading over two `body` lines
-  (36 − 5 + 16 + 80 − 8), at 432 px wide with or without a mark. A free label on a screen, `ui::NewLabel` alone, stays the font's
+  long name wrapped over its detail. A detail row is 84 (8 + 32 + 36 + 8). A status block's text is a heading over two `caption` lines,
+  `pair-sm` between their font boxes, at 432 px wide with or without a mark. A free label on a screen, `ui::NewLabel` alone, stays the font's
   height.
 - **The scroll indicator is the deck's lane**, a `spacing.scroll-thumb` wide stroke of separate round-capped pieces: a
   short track piece in the light dither, `spacing.sm` of white, the black thumb, `spacing.sm` of white, the rest of the
@@ -767,7 +787,7 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
   signal glyph without a word), centred on the row's height and floating at the right end. The unlit bars are the strongest glyph
   recoloured `ui::Fill(band)`, the dark dither on the inverted row, under the lit glyph on the same canvas.
   On a V1.0 and a V2.0 the unlit bars read as faint grey strokes, so the 2 px outline is not needed `[SEEN]`.
-  The **dialog** (`MakeDialog`) has outline 4, `rounded.md` and `spacing.lg` inside. Its title is `label` and its message `body`.
+  The **dialog** (`MakeDialog`) has outline 4, `rounded.md` and `spacing.lg` inside. Its title is `label` and its message `caption`, Cancel left of the action.
   The title stands `pair-xl` (32) over the message between their own boxes, and `group` (24) over the buttons. The two half buttons
   are 180 px wide and `spacing.item` apart.
   The **dropdown** (`MakeDropdown`) is a value row with the chevron `spacing.md` after the value. While it is disabled, its reason
@@ -1124,14 +1144,14 @@ with the [`mascot-animation`](../.agents/skills/mascot-animation/SKILL.md) skill
   animation gate — the person's choice, 2026-11-24. A move's length is the deck's and the widget's own data
   (`mascot_theme.h`), not a token, since DESIGN → Motion's tokens hold no duration. Hello, which the deck's stage
   table leaves out, takes its own length, 1.8 s `[D]`.
-- **The walk, the skip and its trip take 11.3, 7.4 and 10.7 s**: the deck's lengths re-timed for the route's fewer
-  steps at this cell, no key or pace touched; the trip's band is derived for this glass, and the stage trips at the
-  first skip either way `[D]`.
+- **The walk and the skip take 8.3 and 6.2 s**: their sweep on the glass, to a wall, across and home with a turn at
+  each wall, at this cell, no key's pace touched; the skip does not trip on this glass, its reach not fitting between
+  the walls (`kMascotTrips` off; STICKY_AGENT_DECK §6) `[D]`.
 - **The cell is 24 px** (`spacing.mascot-cell`), 1.5× the deck's, a mascot pixel three whole 4 × 4 dither tiles — the
   person's choice over 2×, whose finish, dust and work ran off the 480 px glass.
 - **The page is portrait, 480 × 800** (`kScreenWidth`, `kScreenHeight`), not the deck's landscape stage. A 360 px
   stage band stands under the status bar, the mascot centred on its bottom edge (`kMascotPageCentreX` 240,
-  `kMascotPageCentreY` 324). It is free to go off the glass: the finish's flag reaches 10 px past the right edge in
+  `kMascotPageCentreY` 324). It is free to go off the glass, the walk and the skip excepted (STICKY_AGENT_DECK §6): the finish's flag reaches 10 px past the right edge in
   its widest frames. The status bar's title names the move and its place; under the stage, a three-line readout of its
   frames and the glass's partials and fulls (§5), Previous and Next, the Move sounds toggle, and Back, Loop and
   Play/Stop in the footer — the person's answers and yes, 2026-11-24.
@@ -1220,8 +1240,8 @@ kit in places, and these are the places.
 ### 14.3 The stacked status block and the network row
 
 - **The stacked status block** — `widgets::MakeStackedStatusBlock(parent, heading, description, mark)` (`widgets/status_block.h`): the mark,
-  `spacing.item` under it the `label` heading, `spacing.pair-md` under that between their own boxes (the same `Glue` as the beside block) the
-  `body` line in `text-secondary`. It is a column as wide as its parent with every part centred across it, and the words wrap and centre inside it. The
+  `spacing.item` under it the `label` heading, `spacing.pair-sm` under that between their own boxes (the same `Glue` as the beside block) the
+  `caption` line in `text-secondary`. It is a column as wide as its parent with every part centred across it, and the words wrap and centre inside it. The
   host test reads the mark's, the heading's and the line's box centres within one pixel of the block's. It reads the ink of each line within a glyph's
   side bearing of it (a full stop's ink stands left in its cell, 9 px on "later.") and both gaps. The `StatusMark::kWifi` mark is 81 px wide against
   the slot's 73, which the beside block's words stand at one x for (§9). A beside block given it draws no mark rather than cut one. The
@@ -1293,12 +1313,12 @@ A one-line field too long for its room rests, then moves along its words in step
 - **The window** clips, and the label moves in it.
 - **A line that fits** is the label alone, as wide as the box and aligned in it. A centred name stays centred.
 - **A fitting line draws pixel for pixel as the dotted label it replaces.** The host test renders a list row and a network row each way and compares every pixel of the 80 px row `[HOST]`.
-- **A line standing after its passes draws that label too.** Its label holds the words once in `LV_LABEL_LONG_MODE_DOTS`, the room wide and one line box high, and the host test compares its pixels with a dotted label's: none differ `[HOST]`.
+- **A line standing after its passes draws a plain label of its whole words** (§14.10). Its label holds them in the wrapping mode, as wide as they are and one line box high, and the host test compares its pixels with a plain label's holding the same words: none differ `[HOST]`.
 - **A line too long** holds its words twice with the gap between, so the label is as wide as they are.
 - **A step** is `lv_obj_set_x` on the label. The words are drawn whole at their role at one bit a pixel; only where they stand changes.
 - **The window reaches `kBleed`, 1 px, left of the box.** The box lets it out (`LV_EVENT_REFR_EXT_DRAW_SIZE`, as §9's ring).
 - **The reason for the bleed:** the Bitcount fonts' stems stand at most 1 px left of their cell in ASCII, in `caption`, `label`, `title` and `caption-strong`; `caption-regular` and `body` have none. A window cut there would take the first letter of "Bash" a column thinner than the dotted label drew it `[HOST]`.
-- **The label's long mode is the wrapping one** while the line fits or steps, never LVGL's `CLIP`, which clips to the label's own box. It is `DOTS` while the line stands after its passes, and the wrapping one again when the line begins again.
+- **The label's long mode is the wrapping one** while the line fits or steps, never LVGL's `CLIP`, which clips to the label's own box. It stays the wrapping one while the line stands after its passes: the label's words and width change, its mode does not.
 
 **The room is the box's own content width.**
 
@@ -1322,13 +1342,13 @@ The lines of §14.6 step on one clock, and every line stands at its start after 
 
 **After its passes every line stands at its start.**
 
-- **The last step of the last pass** lands on the start and sets the line's `stopped`: a line in a control and a reading alike (the person, 2026-11-26: "Stop after 3 passes"). Its label holds the words once, ending in dots (§14.10). It moves no more and draws nothing.
+- **The last step of the last pass** lands on the start and sets the line's `stopped`: a line in a control and a reading alike (the person, 2026-11-26: "Stop after 3 passes"). Its label holds its start in whole words, no dots (§14.10). It moves no more and draws nothing.
 - **The clock stays** while a stopped line is under it, one `lv_timer` a second that changes no object, so a line sees its page covered and shown again. It deletes itself when no line steps.
 - **A line in a control** has an ancestor in a focus group (`lv_obj_get_group`). At each step the clock reads its control's state: a rising `LV_STATE_FOCUSED` or `LV_STATE_PRESSED` begins the line again from the start, resting first. So focus arriving takes a line mid-pass back to its start, and a stopped one moves again, at the next step, at most a second late.
 - **A reading** (a line in no control) begins again, resting first, in three cases.
   - **Its words change:** `SetMarquee` with other words, or a screen built again with other words under the line's key (§14.8). The same words leave it standing.
   - **Its page is turned to:** a carousel page's lines are made again with the page's own keys, so they are new and at rest `[HOST]`.
-  - **Its screen is shown again:** a step that finds the screen covered (not active, or an overlay open) marks a stopped reading, which keeps its dots meanwhile. The first step that finds it shown begins it, resting from then; a rebuild under its key carries the mark. A cover under 1 s is not seen. A cover never begins a control's line.
+  - **Its screen is shown again:** a step that finds the screen covered (not active, or an overlay open) marks a stopped reading, which keeps its whole words meanwhile. The first step that finds it shown begins it, resting from then; a rebuild under its key carries the mark. A cover under 1 s is not seen. A cover never begins a control's line.
 - **The tests** hold it `[HOST]`.
   - The marquee test, on its fake clock: three passes, then no move in 30 s. Other words, a covered screen shown again and a page
     built again under its key begin it; the same words do not.
@@ -1344,7 +1364,7 @@ The lines of §14.6 keep a pass across a rebuild, stand still when covered and a
 - **The case:** a screen that builds itself from its model deletes its lines and makes them again in the one call. Home does so on every record, the list every `motion.self-update`.
 - **The key** is `MarqueeOptions::key`, which names the field: `MarqueeKey(scope, owner, field)` — the screen, an agent's or a request's id, which line.
 - **A deleted line keeps its place** for the one rebuild, until LVGL's next `lv_async_call`: its rest's start, its step, whether it stopped, whether its control is held.
-- **A line made again** under the same key with the same words takes the place over, a pass under way or a stop, which it draws in dots.
+- **A line made again** under the same key with the same words takes the place over, a pass under way or a stop, which it draws in whole words.
 - **Other words** under the key start from their start, and so does a line made later.
 - **`SetMarquee`** does the same for a line kept: the same words do nothing.
 - **`carry`:** the list's facts count the wait (`Bash • 24s`, new every rebuild), so the facts line is made `carry`. New words under the same key carry the pass on, which restarting each 5 s would never let reach its end `[HOST]`.
@@ -1378,17 +1398,17 @@ The deck's screens stand the title, the words that take no ring and every card's
 - **The scroll indicator's lane** stands in the right margin, `spacing.scroll-x`, clear of the rows' right edge on both pages.
 - **The host test** reads, on page 1 and page 2, the x of each bare name, 24, and of each card and its words, 24 and 40, and that the lane stands right of the rows `[HOST]`. The kit's own rows are unchanged: the hardware test's rows keep their padding.
 
-### 14.10 The stepped line standing in dots
+### 14.10 The stepped line standing in whole words
 
-A line that has made its passes holds its words once, ending in LVGL's three full stops, where it held them twice to step (the person, 2026-11-26: "Stopped readings end in …").
+A line that has made its passes holds its start, as many whole words as fit its room, with no dots and no half word, where it held its words twice to step (the person, 2026-11-28: "it shouldn't truncate if it's scrolling what's the point then"; "Start, cut at a word"). The line has shown every word; dots would hide words just read.
 
-- **The swap:** the last step of the last pass sets `stopped` and sets the label to the words once, `LV_LABEL_LONG_MODE_DOTS`, the room wide and one line box high. This is the one frame the stop draws. At every step after it the clock changes no object.
-- **The pixels:** the line draws the dotted label's pixels, the last dot inside the box. The host test compares them with a dotted label of the same role and room: none differ `[HOST]`.
+- **The swap:** the last step of the last pass sets `stopped` and sets the label to the longest start of the words that ends with a whole word and fits the room (`WholeWords`, measured by `lv_text_get_size`) — a word ends before a space, or after a hyphen, a slash or an underscore, a name's and a path's own breaks (`WordEndsAfter`) —, the label as wide as those words and one line box high (`ShowWords`). A first word longer than the room stands whole, cut where the window ends it. This is the one frame the stop draws. At every step after it the clock changes no object.
+- **The pixels:** the line draws a plain label's pixels for those words. The host test compares them with a plain label of the same role and room holding the same words: none differ `[HOST]`.
 - **The way back:** a restart holds the words twice again, in the wrapping mode, at the label's own width, and the line rests and steps as before. Four things restart it:
   - other words, `SetMarquee` or a page built again under the line's key;
   - a reading's page turned to or shown again;
   - a control's focus;
   - a control's press.
-- **A key keeps it:** a page built again with the same words takes the stop over, and the new line is made in dots (§14.8).
+- **A key keeps it:** a page built again with the same words takes the stop over, and the new line is made in whole words (§14.8).
 - **The marquee test** reads the label's mode, its text and its width, the pixels, that no frame follows the stop in 20 s, and the words twice again after each of the four restarts `[HOST]`.
-- **The deck screens test** reads a session's name and doing line standing in dots, and a list row's name and facts going back to stepping on focus `[HOST]`.
+- **The deck screens test** reads a session's name and doing line standing in whole words, and a list row's name and facts going back to stepping on focus `[HOST]`.

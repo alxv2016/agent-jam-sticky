@@ -34,7 +34,7 @@ using SendFn = bool (*)(const char *line, size_t len);
 
 // THE HELLO: version 5 — 2 takes "question", 3 the state "idle" and `active`, 4 names the deck (`id`, `board`, `link`), 5 takes
 // "standby" and sends "use". Each field is 1 to kMaxHelloField characters of a–z, 0–9 and '-'. `body` is the longest request body the
-// deck takes, model::kBodyBytes.
+// deck takes, model::kBodyBytes, and `name` the longest agent's name, model::kNameChars, which the bridge sends whole up to there.
 inline constexpr int kHelloVersion = 5;
 inline constexpr size_t kMaxHelloField = 16;
 struct Hello {

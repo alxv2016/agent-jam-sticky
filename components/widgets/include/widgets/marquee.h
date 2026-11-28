@@ -7,8 +7,8 @@
 // after a gap of `kMarqueeGapSpaces` spaces, and stands at its start. Every line on the glass steps on ONE clock, so two lines step in the
 // same frame and cost one refresh, not one each, and a step lands in whatever frame the glass draws next, the mascot's included.
 //
-// After its passes a line stands still at its start (DESIGN → Accessibility; WCAG 2.2.2), a reading and a line in a control alike, its words
-// ending in LVGL's three full stops as the dotted label it replaces ends them — never cut mid-word with no mark — and it draws nothing more.
+// After its passes a line stands still at its start (DESIGN → Accessibility; WCAG 2.2.2), a reading and a line in a control alike, showing as
+// many whole words as fit its room — no dots, no half word — and it draws nothing more.
 // It holds its words twice again, and steps, when it begins again, resting first: when its words change (SetMarquee, or a screen built
 // again with new words under its key), when its page is turned to or shown again (a screen entered, a carousel page turned: its lines are
 // made again, or a reading's covered screen is uncovered), and, for a line inside a control — an ancestor in a focus group, a list row —

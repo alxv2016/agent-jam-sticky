@@ -112,7 +112,7 @@ void TestHello()
     Check(!link::Init(Send, {"3f2a", "reterminal-sticky", "usb"}), "and one past 16 characters");
     s_sent.clear();
     Check(link::Init(Send, {"3f2a", "sticky", "usb"}), "a good hello starts the link");
-    Check(s_sent.size() == 1 && SentHas(R"("type":"hello","version":5,"id":"3f2a","board":"sticky","link":"usb","body":16384)"),
+    Check(s_sent.size() == 1 && SentHas(R"("type":"hello","version":5,"id":"3f2a","board":"sticky","link":"usb","body":16384,"name":120)"),
           "and says hello at once: version 5, the deck's id, board and link, the 16 KB body it takes");
     Check(!link::Up() && !model::LinkUp(), "no bridge heard yet: the link is down");
 
@@ -166,7 +166,7 @@ void TestHelloLink()
     Check(!link::SetLink("Wi-Fi") && link::SetLink("wifi"), "a link name keeps the hello's field rule");
     s_sent.clear();
     Feed(R"({"type":"hello"})");
-    Check(SentHas(R"("link":"wifi","body":16384)"), "a hello asked for over a session names wifi");
+    Check(SentHas(R"("link":"wifi","body":16384,"name":120)"), "a hello asked for over a session names wifi");
     link::SetLink("usb");
     s_sent.clear();
     Feed(R"({"type":"hello"})");

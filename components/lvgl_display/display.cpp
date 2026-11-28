@@ -36,6 +36,9 @@ static_assert(dt::kSpacingContent + 2 * dt::kSpacingEdge == bc::kScreenWidth, "c
 
 // The panel goes to standby once it has been idle this long; the driver powers it on at the next refresh.
 constexpr uint32_t kStandbyAfterMs = 1000;
+// On the inverted glass, the black's second pass after a full refresh: once the glass has been still this long, its black is driven
+// again, catching what relaxed since the pass that followed the full (SetBlack; STICKY_EPAPER_WAVEFORMS §3.4).
+constexpr uint32_t kBlackAgainMs = 3000;
 // The room's temperature is read again at most this often, while the glass is idle.
 constexpr uint32_t kTemperatureEveryMs = 60 * 1000;
 bool (*s_read_temperature)(float *celsius) = nullptr;
@@ -103,6 +106,7 @@ std::atomic<int64_t> s_last_refresh_us{0};  // when the last refresh or scan end
 int64_t s_flash_end_us = 0;
 uint32_t s_flash_ms = 0;
 bool s_standby = false;
+bool s_black_again = false;  // a full refresh on the inverted glass wants its black driven once more, kBlackAgainMs after
 
 // --- Scans ------------------------------------------------------------------------------------------------------
 // A frame that changes at most this many pixels is drawn by scans; a bigger change — a new screen — by the
@@ -314,9 +318,77 @@ inline void ToNative(int x, int y, int *nx, int *ny)
     *ny = x;
 }
 
+// --- The mascot's fades (glass_rules.h kFades; STICKY_DESIGN_TOKENS §4.1) ---------------------------------------------
+// Each mascot's root, and its top row and feet found in this frame: a fade code's count is read off
+// them. At most kMaxFades mascots on a screen at once — the needs-you list's rows and a page's own; one more draws its flat grey.
+constexpr size_t kMaxFades = 16;
+struct Fade {
+    lv_obj_t *root = nullptr;
+    lv_area_t area = {0, 0, -1, -1};  // its rows, the glass's width wide
+    int top = 0, bottom = -1;  // none found: bottom < top
+    int dot = 1;               // glass pixels a side of its dither's dot spans (glass_rules.h FadeWhite)
+};
+Fade s_fades[kMaxFades];
+
+// This frame's changed areas, packed together at its last flush, once the whole frame is drawn and the fades can be found in it.
+// Past kMaxAreas they are joined into the last.
+constexpr size_t kMaxAreas = 16;
+lv_area_t s_areas[kMaxAreas];
+size_t s_area_count = 0;
+
+void AddArea(const lv_area_t &a)
+{
+    if (s_area_count < kMaxAreas) {
+        s_areas[s_area_count++] = a;
+    } else {
+        lv_area_t &last = s_areas[kMaxAreas - 1];
+        last = {std::min(last.x1, a.x1), std::min(last.y1, a.y1), std::max(last.x2, a.x2), std::max(last.y2, a.y2)};
+    }
+}
+
+// Every mascot's rows in the frame now (glass_rules.h FindFadeRun), the glass's width wide. One whose rows moved is packed whole,
+// old rows and new, so a fade that stretched redraws the pixels no change touched too.
+void FindFades(const uint8_t *screen)
+{
+    for (Fade &f : s_fades) {
+        if (f.root == nullptr) {
+            continue;
+        }
+        int top = 0, bottom = -1;
+        if (lv_obj_is_visible(f.root)) {
+            lv_area_t box;
+            lv_obj_get_coords(f.root, &box);
+            FindFadeRun(screen, bc::kScreenWidth, bc::kScreenHeight, box.y1, box.y2, &top, &bottom);
+        }
+        const lv_area_t a = {0, top, bc::kScreenWidth - 1, bottom};
+        if (top != f.top || bottom != f.bottom) {
+            if (bottom >= top) {
+                AddArea(a);
+            }
+            if (f.bottom >= f.top) {
+                AddArea(f.area);
+            }
+        }
+        f.area = bottom >= top ? a : lv_area_t{0, 0, -1, -1};
+        f.top = top;
+        f.bottom = bottom;
+    }
+}
+
+// The mascot whose rows hold screen (x, y), or none: a fade code there draws its flat grey.
+const Fade *FadeAt(int x, int y)
+{
+    for (const Fade &f : s_fades) {
+        if (f.root != nullptr && f.bottom >= f.top && x >= f.area.x1 && x <= f.area.x2 && y >= f.area.y1 && y <= f.area.y2) {
+            return &f;
+        }
+    }
+    return nullptr;
+}
+
 // Folds one changed area into the one-bit frame. A level under 2 is black, 2 or more white: L8 under 128
-// (STICKY_DESIGN_TOKENS §2.1); the four fill codes, kDitherDark, kDitherLight and the two sparse ones for a disabled
-// control's words, draw as their dithers, locked to the panel's pixels (STICKY_DESIGN_TOKENS §4).
+// (STICKY_DESIGN_TOKENS §2.1); the dither codes draw through the one Bayer at their counts, locked to the panel's pixels, and a
+// mascot's fade codes at the count its row has (STICKY_DESIGN_TOKENS §4).
 void PackMono(const uint8_t *screen, const lv_area_t &a)
 {
     const bool inverted = s_inverted;
@@ -331,7 +403,15 @@ void PackMono(const uint8_t *screen, const lv_area_t &a)
         // The glass's own pixel, for the dither: x along the frame's row is ny, the column's bit is nx.
         int frame_row = ny;
         for (int x = a.x1; x <= a.x2; ++x, cell += step * static_cast<int>(epaper::kMonoStride), frame_row += step) {
-            const bool white = OneBitWhite(row[x], nx, frame_row, s_dither_phase, inverted);
+            const uint8_t value = row[x];
+            bool white;
+            if (IsFade(value)) {
+                const Fade *f = FadeAt(x, y);
+                const int count = f != nullptr ? FadeCount(value, y, f->top, f->bottom) : WhiteCount(value);
+                white = FadeWhite(count, nx, frame_row, s_dither_phase, inverted, f != nullptr ? f->dot : 1);
+            } else {
+                white = OneBitWhite(value, nx, frame_row, s_dither_phase, inverted);
+            }
             *cell = white ? static_cast<uint8_t>(*cell | bit) : static_cast<uint8_t>(*cell & ~bit);
         }
     }
@@ -457,6 +537,42 @@ esp_err_t SettleAfterScans()
     return s_panel->Settle(s_mono, s_black);
 }
 
+// THE INVERTED GLASS'S BLACK (STICKY_EPAPER_WAVEFORMS §3.4; the person, 2026-11-28): on both boards the black a full refresh draws fades to grey
+// within seconds, and only what a partial refresh last drove stays black. On the black page that is most of the glass, so a full refresh
+// there is followed by one partial over its black pixels, driving them black again. A controller without it leaves the full's black as it
+// is; a failure leaves the glass unknown, so the next frame is drawn full. Under s_engine and the shared bus.
+void SetBlack()
+{
+    const uint32_t *m = reinterpret_cast<const uint32_t *>(s_mono);
+    uint32_t *black = reinterpret_cast<uint32_t *>(s_black);
+    for (size_t w = 0; w < kWords; ++w) {
+        black[w] = ~m[w];  // a 0 bit is black
+    }
+    const esp_err_t err = s_panel->Settle(s_mono, s_black);
+    if (err != ESP_OK && err != ESP_ERR_NOT_SUPPORTED) {
+        s_want_full = true;
+        s_sent_valid = false;
+        s_black_again = false;
+        ESP_LOGW(kTag, "the black's pass: %s; the next frame is full", esp_err_to_name(err));
+    }
+}
+
+// After a refresh, under s_engine: on the inverted glass a full's black relaxes to grey within seconds and a partial's holds, so one pass
+// now and one once the glass has been still (STICKY_EPAPER_WAVEFORMS §3.4). A partial since leaves the second due — it redrew only what
+// changed, the rest of the black still relaxing; a grey frame, a failure or a full on the white glass calls it off.
+void BlackAfter(Refresh mode, esp_err_t err)
+{
+    if (err != ESP_OK || mode == Refresh::kGray || (mode == Refresh::kFull && !s_inverted)) {
+        s_black_again = false;
+    }
+    if (err == ESP_OK && mode == Refresh::kFull && s_inverted) {
+        s_black_again = true;
+        board::LockSharedBus();
+        SetBlack();
+        board::UnlockSharedBus();
+    }
+}
+
 // An image refresh by the controller's own waveform, under the shared bus; a failed partial is drawn again in full, from a
 // reset — `mode` and `flash_start` then say so.
 esp_err_t DrawByWaveform(Refresh &mode, bool page_pass, int64_t &flash_start)
@@ -578,18 +694,25 @@ void Send(lv_display_t *display, const uint8_t *screen)
     int64_t flash_start = start;
     const esp_err_t err = DrawByWaveform(mode, page_pass, flash_start);
     RecordRefresh(mode, err, start, flash_start, counted, uncounted);
+    BlackAfter(mode, err);
     xSemaphoreGive(s_engine);
     LogRefresh(mode == Refresh::kGray ? "gray4" : mode == Refresh::kFull ? "full" : page_pass ? "page" : "partial");
     (void)display;
 }
 
-// Direct mode: one call per changed area, with the whole screen behind px_map; the frame goes out on the last.
+// Direct mode: one call per changed area, with the whole screen behind px_map; the frame is packed and goes out on the last, once
+// every area is drawn and each mascot's fade can be found in it.
 void Flush(lv_display_t *display, const lv_area_t *area, uint8_t *px_map)
 {
-    const int64_t t = esp_timer_get_time();
-    PackMono(px_map, *area);
-    s_pack_us += esp_timer_get_time() - t;
+    AddArea(*area);
     if (lv_display_flush_is_last(display)) {
+        const int64_t t = esp_timer_get_time();
+        FindFades(px_map);
+        for (size_t i = 0; i < s_area_count; ++i) {
+            PackMono(px_map, s_areas[i]);
+        }
+        s_area_count = 0;
+        s_pack_us += esp_timer_get_time() - t;
         Send(display, px_map);
         s_pack_us = 0;
     }
@@ -629,6 +752,20 @@ void StandbyWhenIdle(lv_timer_t *)
 {
     if (s_last_refresh_us != 0 && !s_scan_work) {
         UpdateTemperature();
+    }
+    // The second pass only onto the one-bit frame the glass shows, with nothing pending that would draw over it: not after a grey frame,
+    // a failure, a full asked for or the panel's sleep, each of which clears or outlasts it.
+    if (s_black_again && s_inverted && !s_scan_work && s_sent_valid && !s_want_full && !s_want_gray && s_last_refresh_us != 0 &&
+        (esp_timer_get_time() - s_last_refresh_us) / 1000 >= kBlackAgainMs) {
+        xSemaphoreTake(s_engine, portMAX_DELAY);
+        board::LockSharedBus();
+        SetBlack();
+        board::UnlockSharedBus();
+        s_black_again = false;
+        s_standby = false;  // driven again: the idle standby follows as after any refresh
+        s_last_refresh_us = esp_timer_get_time();
+        xSemaphoreGive(s_engine);
+        return;
     }
     if (s_standby || s_last_refresh_us == 0 || s_scan_work) {
         return;
@@ -801,6 +938,35 @@ void NoteTyping()
     s_typed = true;
 }
 
+void AddFade(lv_obj_t *root, int dot)
+{
+    dot = std::max(dot, 1);
+    for (Fade &f : s_fades) {
+        if (f.root == root) {
+            f.dot = dot;
+            return;
+        }
+    }
+    for (Fade &f : s_fades) {
+        if (f.root == nullptr) {
+            f = Fade{};
+            f.root = root;
+            f.dot = dot;
+            return;
+        }
+    }
+    ESP_LOGW(kTag, "more than %u mascots: one draws its flat grey", static_cast<unsigned>(kMaxFades));
+}
+
+void RemoveFade(lv_obj_t *root)
+{
+    for (Fade &f : s_fades) {
+        if (f.root == root) {
+            f = Fade{};
+        }
+    }
+}
+
 int DitherPhase()
 {
     return s_dither_phase;
@@ -808,7 +974,7 @@ int DitherPhase()
 
 bool GlassAtRest()
 {
-    return s_standby && !s_want_full;
+    return s_standby && !s_want_full && !s_black_again;  // a sleeping inverted glass keeps its black: its second pass first
 }
 
 void SetInverted(bool on)
@@ -858,6 +1024,7 @@ esp_err_t SleepPanel()
     xSemaphoreGive(s_engine);
     s_standby = true;  // the idle timer leaves a sleeping panel alone
     s_want_full = true;
+    s_black_again = false;
     return err;
 }
 

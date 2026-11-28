@@ -1,7 +1,7 @@
 // Host test of the stepped line (components/widgets/src/marquee.cpp) on LVGL's real layout, label code, timers and fonts, on the
 // computer with no board, on a fake clock: a line too long rests `motion.marquee-rest`, steps `spacing.marquee-step` every
 // `motion.marquee-step`, makes its passes and stands at its start; two lines step in the same frame; a line stops after its passes, a
-// reading and a control's alike, ending in dots as the dotted label does and drawing no more; a reading begins again when its words
+// reading and a control's alike, standing in whole words, no dots and drawing no more; a reading begins again when its words
 // change or its page is shown again, a control's when it is focused or pressed; the same words set again do nothing and other words
 // start over; a line that fits stands still, centred when asked, and draws as the dotted label did; a screen built again takes over a
 // line's pass; a covered or hidden screen's lines
@@ -417,13 +417,15 @@ lv_obj_t *LabelIn(lv_obj_t *line)
     return lv_obj_get_child(lv_obj_get_child(line, 0), 0);
 }
 
-// The line stands in dots: its label holds the words once, cut where the room ends with LVGL's three full stops, as wide as the room.
-bool EndsInDots(lv_obj_t *line, const char *words)
+// The line stands in whole words: its label holds the start of the words, ending with a whole word — a space next in them, or a hyphen,
+// slash or underscore last — with no dots, and no wider than the room.
+bool StandsInWords(lv_obj_t *line, const char *words)
 {
     lv_obj_t *label = LabelIn(line);
-    const std::string held = lv_label_get_text(label);
-    return lv_label_get_long_mode(label) == LV_LABEL_LONG_MODE_DOTS && held.size() < std::strlen(words) && held.compare(held.size() - 3, 3, "...") == 0 &&
-           std::string(words).rfind(held.substr(0, held.size() - 3), 0) == 0 && lv_obj_get_width(label) == lv_obj_get_content_width(line);
+    const std::string held = lv_label_get_text(label), all = words;
+    const bool at_break = all[held.size()] == ' ' || held.back() == '-' || held.back() == '/' || held.back() == '_';
+    return !held.empty() && held.size() < all.size() && all.rfind(held, 0) == 0 && at_break && held.back() != ' ' &&
+           held.find("...") == std::string::npos && lv_obj_get_width(label) <= lv_obj_get_content_width(line);
 }
 
 // The line steps, or will: its label holds the words twice with a gap between.
@@ -450,50 +452,68 @@ int PixelsDiffer(lv_obj_t *a, lv_obj_t *b)
     return differing;
 }
 
-// A reading that has made its passes ends in dots, never cut mid-word with no mark; it holds its words twice again, and steps, when it begins again.
+// The room changes under a stopped line: its whole words are chosen again for the new room, never a half word cut by the window.
+void CheckStoppedRoomChange(lv_obj_t *screen, lv_obj_t *line)
+{
+    const std::string wide = lv_label_get_text(LabelIn(line));
+    lv_obj_set_width(line, lv_obj_get_width(line) / 2);
+    lv_obj_update_layout(screen);
+    Advance(kSlice * 3);
+    const std::string narrow = lv_label_get_text(LabelIn(line));
+    Check(ProbeMarquee(line).stopped && StandsInWords(line, kLong) && narrow.size() < wide.size(),
+          "its room halved, the stopped line stands in fewer whole words, inside the room");
+    lv_obj_set_width(line, lv_obj_get_width(line) * 2);
+    lv_obj_update_layout(screen);
+    Advance(kSlice * 3);
+    Check(std::string(lv_label_get_text(LabelIn(line))) == wide, "its room back, the words it had");
+}
+
+// A reading that has made its passes stands in whole words, no dots and no half word; it holds its words twice again, and steps, when it begins again.
 void TestStoppedReadingDots()
 {
-    std::printf("a reading that has stopped ends in dots, and steps again when it begins again\n");
+    std::printf("a reading that has stopped stands in whole words, and steps again when it begins again\n");
     lv_obj_t *screen = NewScreen();
     lv_obj_t *line = Line(screen, ui::Type::kCaption, kLong, 100);
-    // The dotted label the line replaces, on its own line box: the same role, room and words.
+    // A plain label on its own line box: the same role and room, given the stopped line's words.
     lv_obj_t *plain = ui::NewLabel(screen, ui::Type::kCaption, kLong);
     lv_label_set_long_mode(plain, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_width(plain, dt::kSpacingContent);
     ui::FitLineBox(plain, ui::Type::kCaption);
     lv_obj_set_pos(plain, dt::kSpacingEdge, 160);
     lv_obj_update_layout(screen);
-    Check(HoldsTwice(line, kLong) && !EndsInDots(line, kLong), "a line that steps holds its words twice, and has no dots");
+    Check(HoldsTwice(line, kLong) && !StandsInWords(line, kLong), "a line that steps holds its words twice, and has no dots");
     Advance(UntilStopped(line));
-    Check(ProbeMarquee(line).stopped && EndsInDots(line, kLong), "its passes done, the words stand once, ending in dots");
-    Check(PixelsDiffer(line, plain) == 0, "and the line draws pixel for pixel the dotted label it replaces");
+    Check(ProbeMarquee(line).stopped && StandsInWords(line, kLong), "its passes done, its start stands in whole words, no dots");
+    lv_label_set_text(plain, lv_label_get_text(LabelIn(line)));  // the same whole words, which fit: a plain label with no dots
+    Check(PixelsDiffer(line, plain) == 0, "and the line draws pixel for pixel a plain label of those whole words");
+    CheckStoppedRoomChange(screen, line);
     // The stop is the only frame: the line draws nothing more, however long it stands.
     const int frames = s_frames;
     const std::string held = lv_label_get_text(LabelIn(line));
     Check(Watch(line, 20 * 1000).empty() && s_frames == frames && held == lv_label_get_text(LabelIn(line)), "drawing no frame at any step after it stops");
-    // Its words change: it holds them twice again, rests, steps, and stops in dots again.
+    // Its words change: it holds them twice again, rests, steps, and stops in whole words again.
     widgets::SetMarquee(line, kLongToo);
     Check(!ProbeMarquee(line).stopped && ProbeMarquee(line).resting && HoldsTwice(line, kLongToo), "other words begin it again, holding them twice");
     Check(!Watch(line, 4000 + 2 * 1000).empty(), "it steps as it did");
     Advance(UntilStopped(line));
-    Check(EndsInDots(line, kLongToo), "and stands in dots again after its passes");
+    Check(StandsInWords(line, kLongToo), "and stands in whole words again after its passes");
     // Its page shown again: the screen covered by another and uncovered.
     CoverAndShow(screen);
     Check(!ProbeMarquee(line).stopped && ProbeMarquee(line).resting && HoldsTwice(line, kLongToo), "its page shown again begins it again, holding the words twice");
     Advance(UntilStopped(line));
-    Check(EndsInDots(line, kLongToo), "and in dots once more");
-    // Under an overlay a stopped reading keeps its dots, and begins again only once it is shown.
+    Check(StandsInWords(line, kLongToo), "and in whole words once more");
+    // Under an overlay a stopped reading keeps its whole words, and begins again only once it is shown.
     {
         router::Overlay over;
         Check(router::OpenOverlay(&over) != nullptr, "an overlay opens over the stopped line");
         Advance(3 * 1000);
-        Check(ProbeMarquee(line).stopped && EndsInDots(line, kLongToo), "under it the stopped reading keeps its dots, never cut words");
+        Check(ProbeMarquee(line).stopped && StandsInWords(line, kLongToo), "under it the stopped reading keeps its whole words");
         router::CloseOverlay(&over);
         Advance(1000 + kSlice);
         Check(!ProbeMarquee(line).stopped && HoldsTwice(line, kLongToo), "shown again, it begins its passes again");
         Advance(UntilStopped(line));
     }
-    // A page built again from its model keeps the stop, in dots, for the same words.
+    // A page built again from its model keeps the stop, in whole words, for the same words.
     lv_obj_t *holder = lv_obj_create(screen);
     lv_obj_remove_style_all(holder);
     lv_obj_set_size(holder, kW, 200);
@@ -502,7 +522,7 @@ void TestStoppedReadingDots()
     Advance(UntilStopped(keyed));
     lv_obj_clean(holder);
     keyed = Line(holder, ui::Type::kCaption, kLong, 20, {MarqueeAlign::kStart, key, false});
-    Check(ProbeMarquee(keyed).stopped && EndsInDots(keyed, kLong), "a page built again with the same words keeps the line standing in dots");
+    Check(ProbeMarquee(keyed).stopped && StandsInWords(keyed, kLong), "a page built again with the same words keeps the line standing in whole words");
     lv_obj_clean(holder);
     keyed = Line(holder, ui::Type::kCaption, kLongToo, 20, {MarqueeAlign::kStart, key, false});
     Check(!ProbeMarquee(keyed).stopped && HoldsTwice(keyed, kLongToo), "and with new words it holds them twice");
@@ -510,10 +530,10 @@ void TestStoppedReadingDots()
     Advance(kSlice * 2);
 }
 
-// A control's line ends in dots while it stands, and holds its words twice again when its control is focused or pressed.
+// A control's line stands in whole words while it stands still, and holds its words twice again when its control is focused or pressed.
 void TestStoppedControlDots()
 {
-    std::printf("a control's line that has stopped ends in dots, and steps again on focus or press\n");
+    std::printf("a control's line that has stopped stands in whole words, and steps again on focus or press\n");
     lv_obj_t *screen = NewScreen();
     lv_obj_t *row = lv_obj_create(screen);
     lv_obj_remove_style_all(row);
@@ -531,7 +551,7 @@ void TestStoppedControlDots()
     lv_obj_set_width(line, lv_pct(100));
     lv_obj_update_layout(screen);
     Advance(UntilStopped(line));
-    Check(ProbeMarquee(line).stopped && EndsInDots(line, kLong), "a control's line that has made its passes ends in dots");
+    Check(ProbeMarquee(line).stopped && StandsInWords(line, kLong), "a control's line that has made its passes stands in whole words");
     const int frames = s_frames;
     Advance(20 * 1000);
     Check(s_frames == frames, "and draws no frame while it stands");
@@ -540,14 +560,14 @@ void TestStoppedControlDots()
     Check(!ProbeMarquee(line).stopped && ProbeMarquee(line).resting && HoldsTwice(line, kLong), "focused, it holds its words twice again and rests first");
     Check(!Watch(line, 4000 + 2 * 1000).empty(), "and steps");
     Advance(UntilStopped(line));
-    Check(EndsInDots(line, kLong), "then stands in dots again");
+    Check(StandsInWords(line, kLong), "then stands in whole words again");
     lv_group_focus_obj(other);
     Advance(1000 + kSlice);
     lv_obj_add_state(row, LV_STATE_PRESSED);
     Advance(1000 + 2 * kSlice);
     lv_obj_remove_state(row, LV_STATE_PRESSED);
-    Check(!ProbeMarquee(line).stopped && HoldsTwice(line, kLong) && !EndsInDots(line, kLong), "pressed, the dots give way to the words twice");
-    // A words change on a stopped control's line, as a carried line's count does: the new words end in dots at once.
+    Check(!ProbeMarquee(line).stopped && HoldsTwice(line, kLong) && !StandsInWords(line, kLong), "pressed, the whole words give way to the words twice");
+    // A words change on a stopped control's line, as a carried line's count does: the new words stand in whole words at once.
     Advance(UntilStopped(line));
     widgets::SetMarquee(line, kLongToo);
     Check(HoldsTwice(line, kLongToo), "new words on a control's line hold twice and start over");

@@ -46,8 +46,9 @@ char s_board[kMaxHelloField + 1] = {};
 
 void MakeHello(const char *link)
 {
-    std::snprintf(s_hello, sizeof(s_hello), R"({"type":"hello","version":%d,"id":"%s","board":"%s","link":"%s","body":%u})", kHelloVersion,
-                  s_id, s_board, link, static_cast<unsigned>(model::kBodyBytes));
+    // `name`: how long an agent's name the deck keeps, so the bridge sends it whole up to there (STICKY_AGENT_DECK §4.11).
+    std::snprintf(s_hello, sizeof(s_hello), R"({"type":"hello","version":%d,"id":"%s","board":"%s","link":"%s","body":%u,"name":%u})",
+                  kHelloVersion, s_id, s_board, link, static_cast<unsigned>(model::kBodyBytes), static_cast<unsigned>(model::kNameChars));
 }
 WifiFn s_wifi_listener = nullptr;
 

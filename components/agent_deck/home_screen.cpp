@@ -527,7 +527,7 @@ void Home::BuildAgent(const Agent &agent)
 }
 
 // The standby page (AGENT_DECK 4.13): this deck is not the active one. The state in the chip where every page's chip stands, the mascot idling in
-// the home view's place, the line under it centred in black, Connect where Review stands — outline, ringed as it appears — and the foot
+// the home view's place, the line under it centred in black, Connect where Review stands — the action button, black, ringed as it appears — and the foot
 // with no page dots: it is the one page.
 void Home::BuildStandby()
 {
@@ -537,7 +537,7 @@ void Home::BuildStandby()
     lv_obj_set_pos(column, dt::kSpacingEdge, kFactsTop);
     lv_obj_t *words = Words(column, Type::kCaption, rules::StandbyWords(page), Fit::kWrap);
     lv_obj_set_style_text_align(words, LV_TEXT_ALIGN_CENTER, 0);
-    connect_ = widgets::MakeButton(content_, "Connect", widgets::ButtonVariant::kOutline, dt::kSpacingButtonWidth);
+    connect_ = widgets::MakeButton(content_, "Connect", widgets::ButtonVariant::kAction, dt::kSpacingButtonWidth);  // the page's one call to action: black
     lv_group_remove_obj(connect_);  // the page's one stop stands over it
     lv_obj_set_pos(connect_, (kGlassW - dt::kSpacingButtonWidth) / 2, kReviewTop);
     lv_obj_add_event_cb(connect_, OnConnect, LV_EVENT_CLICKED, nullptr);

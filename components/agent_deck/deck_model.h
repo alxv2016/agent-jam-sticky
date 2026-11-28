@@ -17,7 +17,7 @@ namespace agent_deck::model {
 inline constexpr size_t kMaxAgents = 12;    // page dots' 13 less the overview
 inline constexpr size_t kMaxRequests = 4;   // queued; a fifth is refused and left to the terminal
 inline constexpr size_t kMaxOptions = 4;    // AskUserQuestion's own limit
-inline constexpr size_t kNameChars = 40;
+inline constexpr size_t kNameChars = 120;  // a session's title whole, as the hello's `name` asks the bridge for (STICKY_AGENT_DECK §4.11)
 inline constexpr size_t kDetailChars = 64;
 inline constexpr size_t kModelChars = 32;
 inline constexpr size_t kKindChars = 32;

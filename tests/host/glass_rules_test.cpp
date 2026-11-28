@@ -39,9 +39,11 @@ int WhiteInCell(uint8_t value)
 void TestDither()
 {
     Check(WhiteInCell(kDitherDark) == 4, "the dark dither draws one pixel in four white");
-    Check(OneBitWhite(kDitherDark, 1, 1), "the dark dither's white pixel is at odd column, odd row");
+    Check(OneBitWhite(kDitherDark, 0, 0) && OneBitWhite(kDitherDark, 2, 2) && !OneBitWhite(kDitherDark, 1, 1),
+          "the dark dither's white pixel is the Bayer's: even column, even row");
     Check(WhiteInCell(kDitherLight) == 12, "the light dither draws three pixels in four white");
-    Check(!OneBitWhite(kDitherLight, 0, 0), "the light dither's black pixel is at even column, even row");
+    Check(!OneBitWhite(kDitherLight, 0, 1) && !OneBitWhite(kDitherLight, 2, 3) && OneBitWhite(kDitherLight, 0, 0),
+          "the light dither's black pixel is the Bayer's: even column, odd row");
     Check(kDitherDark == 0x55 + 1 && kDitherLight == 0xAA + 1, "each dither code is one step above its plain grey");
 }
 
@@ -50,11 +52,11 @@ void TestSparseDither()
 {
     Check(WhiteInCell(kDitherEighth) == 14, "the eighth dither draws seven pixels in eight white");
     Check(WhiteInCell(kDitherSixteenth) == 15, "the sixteenth dither draws fifteen pixels in sixteen white");
-    Check(!OneBitWhite(kDitherEighth, 0, 0) && !OneBitWhite(kDitherEighth, 4, 2) && OneBitWhite(kDitherEighth, 2, 0) &&
-              OneBitWhite(kDitherEighth, 0, 1),
-          "the eighth dither's black pixel is at every fourth column, every second row");
-    Check(!OneBitWhite(kDitherSixteenth, 0, 0) && !OneBitWhite(kDitherSixteenth, 4, 4) && OneBitWhite(kDitherSixteenth, 0, 2) &&
-              OneBitWhite(kDitherSixteenth, 2, 0),
+    Check(!OneBitWhite(kDitherEighth, 2, 1) && !OneBitWhite(kDitherEighth, 0, 3) && OneBitWhite(kDitherEighth, 0, 1) &&
+              OneBitWhite(kDitherEighth, 2, 3),
+          "the eighth dither's black pixels stagger, the Bayer's at 56");
+    Check(!OneBitWhite(kDitherSixteenth, 0, 3) && !OneBitWhite(kDitherSixteenth, 4, 7) && OneBitWhite(kDitherSixteenth, 2, 1) &&
+              OneBitWhite(kDitherSixteenth, 0, 1),
           "the sixteenth dither's black pixel is at every fourth column and row");
     // Every black pixel of a sparse pattern is one of the light dither's: words in it are the face with dots taken out, never
     // a dot where the face has none.
@@ -172,7 +174,7 @@ void TestFillCode()
     Check(FillCode(3) == 0xFF, "a level 3 fill is white");
     Check(FillCode(kLevelSparseSixteenth) == kDitherSixteenth, "level 4 is the sixteenth dither");
     Check(FillCode(kLevelSparseEighth) == kDitherEighth, "level 5 is the eighth dither");
-    Check(FillCode(9) == 0xFF, "a level past the sparse two is white");
+    Check(FillCode(10) == 0xFF, "a level past the sparse two and the four fades is white");
 }
 
 void TestFlashWait()
@@ -260,17 +262,128 @@ void TestPartialCounting()
     Check(pages.fulls == 1 && pages.partials == 0, "the 21st page switch is drawn full");
 }
 
+// THE ONE DITHER AND THE MASCOT'S FADES (STICKY_DESIGN_TOKENS §4.1): every count is the 8 x 8 Bayer, so the patterns nest; the
+// fades run from their top's count to their feet's, the turned side darker at every row, and fall back to their flat greys.
+int WhiteIn8(int count)
+{
+    int white = 0;
+    for (int row = 0; row < 8; ++row) {
+        for (int column = 0; column < 8; ++column) {
+            white += BayerWhite(count, column, row) ? 1 : 0;
+        }
+    }
+    return white;
+}
+
+void TestOneDither()
+{
+    bool exact = true, nested = true;
+    for (int count = 0; count <= 64; ++count) {
+        exact = exact && WhiteIn8(count) == count;
+        for (int row = 0; row < 8 && count > 0; ++row) {
+            for (int column = 0; column < 8; ++column) {
+                nested = nested && (!BayerWhite(count - 1, column, row) || BayerWhite(count, column, row));
+            }
+        }
+    }
+    Check(exact, "the Bayer at count n draws n white pixels of 64");
+    Check(nested, "each count's white pixels hold the one before's: the patterns nest");
+    Check(WhiteCount(kDitherDark) == 16 && WhiteCount(kDitherLight) == 48 && WhiteCount(kDitherEighth) == 56 &&
+              WhiteCount(kDitherSixteenth) == 60 && WhiteCount(0x00) < 0 && WhiteCount(0x55) < 0 && WhiteCount(0xFF) < 0,
+          "the four greys are the Bayer at 16, 48, 56 and 60; a plain level thresholds");
+}
+
+void TestFades()
+{
+    Check(IsFade(kDitherFadeBody) && IsFade(kDitherFadeShade) && IsFade(kDitherFadeFadedBody) && IsFade(kDitherFadeFadedShade) &&
+              !IsFade(kDitherDark) && !IsFade(0x00) && !IsFade(0xFF),
+          "the four fade codes are their own");
+    Check(FillCode(kLevelFadeBody) == kDitherFadeBody && FillCode(kLevelFadeShade) == kDitherFadeShade &&
+              FillCode(kLevelFadeFadedBody) == kDitherFadeFadedBody && FillCode(kLevelFadeFadedShade) == kDitherFadeFadedShade,
+          "levels 6 to 9 fill with the fade codes");
+    Check((kDitherFadeBody >> 6) == 1 && (kDitherFadeShade >> 6) == 0 && (kDitherFadeFadedBody >> 6) == 2 && (kDitherFadeFadedShade >> 6) == 1,
+          "a greyscale refresh reads each as its old flat grey");
+    Check(FadeCount(kDitherFadeBody, 100, 100, 200) == 29 && FadeCount(kDitherFadeBody, 200, 100, 200) == 0 &&
+              FadeCount(kDitherFadeBody, 150, 100, 200) == 15 && FadeCount(kDitherFadeBody, 50, 100, 200) == 29 &&
+              FadeCount(kDitherFadeBody, 250, 100, 200) == 0,
+          "the body: 29 of 64 at the top to black at the feet, held past either end");
+    bool darker = true;
+    for (int row = 100; row <= 200; ++row) {
+        darker = darker && FadeCount(kDitherFadeShade, row, 100, 200) <= FadeCount(kDitherFadeBody, row, 100, 200) &&
+                 FadeCount(kDitherFadeFadedShade, row, 100, 200) <= FadeCount(kDitherFadeFadedBody, row, 100, 200) &&
+                 FadeCount(kDitherFadeBody, row, 100, 200) < FadeCount(kDitherFadeFadedBody, row, 100, 200);
+    }
+    Check(darker, "the turned side is never lighter than the body, and a previous chat's mascot is lighter than today's");
+    // A fade's pixel follows the phase and the inverted glass as every dither does: at its flat count it is the code's own pattern,
+    // flipped when inverted.
+    bool follows = true;
+    for (const uint8_t code : {kDitherFadeBody, kDitherFadeShade, kDitherFadeFadedBody, kDitherFadeFadedShade}) {
+        for (int phase = 0; phase < kDitherPhases; ++phase) {
+            for (int row = 0; row < 8; ++row) {
+                for (int column = 0; column < 8; ++column) {
+                    follows = follows && FadeWhite(WhiteCount(code), column, row, phase, false) == OneBitWhite(code, column, row, phase) &&
+                              FadeWhite(WhiteCount(code), column, row, phase, true) == !OneBitWhite(code, column, row, phase);
+                }
+            }
+        }
+    }
+    Check(follows, "a fade's pixel shifts with the phase and flips on the inverted glass, as every dither does");
+    bool blocks = true;
+    for (int row = 0; row < 32; ++row) {
+        for (int column = 0; column < 32; ++column) {
+            blocks = blocks && FadeWhite(29, column, row, 0, false, 4) == FadeWhite(29, column - column % 4, row - row % 4, 0, false, 4) &&
+                     FadeWhite(29, column, row, 0, false, 4) == BayerWhite(29, column / 4, row / 4);
+        }
+    }
+    Check(blocks, "at dot 4 each of the fade's dots is a 4 x 4 block of glass pixels, the Bayer at a quarter the scale");
+    Check(WhiteCount(kDitherFadeBody) == 16 && WhiteCount(kDitherFadeShade) == 0 && WhiteCount(kDitherFadeFadedBody) == 48 &&
+              WhiteCount(kDitherFadeFadedShade) == 16,
+          "with no fade known, each draws its old flat grey");
+}
+
+// A frame of two mascots a row apart: each found as its own unbroken run, from the middle of its box.
+void TestFadeRun()
+{
+    constexpr int kW = 8, kH = 40;
+    uint8_t frame[kW * kH];
+    for (uint8_t &p : frame) {
+        p = 0xFF;
+    }
+    for (int y = 5; y <= 14; ++y) {
+        frame[y * kW + 3] = kDitherFadeBody;
+    }
+    for (int y = 20; y <= 30; ++y) {
+        frame[y * kW + 4] = y < 25 ? kDitherFadeShade : kDitherFadeBody;
+    }
+    int top = 0, bottom = -1;
+    FindFadeRun(frame, kW, kH, 6, 13, &top, &bottom);
+    Check(top == 5 && bottom == 14, "the first mascot's rows, found from its box");
+    FindFadeRun(frame, kW, kH, 18, 28, &top, &bottom);
+    Check(top == 20 && bottom == 30, "the next one's, past the row between them that holds none");
+    FindFadeRun(frame, kW, kH, 0, 2, &top, &bottom);
+    Check(top == 5 && bottom == 14, "a mascot jumped out of its box is found within a box's height of it");
+    for (uint8_t &p : frame) {
+        p = 0xFF;
+    }
+    FindFadeRun(frame, kW, kH, 6, 13, &top, &bottom);
+    Check(bottom < top, "no mascot drawn: none found");
+}
+
 static_assert(PartialsCounted(PartialCounting::kTypingOnly, false, 2) == 0 && !PartialsOverLimit(20, 0, 20),
               "the counting rules are constexpr");
 static_assert(kUncountedPartialLimit == 60 && PartialsOverLimit(60, 1, kUncountedPartialLimit) && !PartialsOverLimit(59, 1, kUncountedPartialLimit),
               "the ceiling is 60 uncounted partials");
-static_assert(OneBitWhite(kDitherDark, 1, 1) && !OneBitWhite(kDitherDark, 0, 0), "the rules are constexpr");
+static_assert(OneBitWhite(kDitherDark, 0, 0) && !OneBitWhite(kDitherDark, 1, 1) && FadeCount(kDitherFadeBody, 0, 0, 10) == 29,
+              "the rules are constexpr");
 
 }  // namespace
 
 int main()
 {
     TestDither();
+    TestOneDither();
+    TestFades();
+    TestFadeRun();
     TestSparseDither();
     TestThreshold();
     TestInverted();

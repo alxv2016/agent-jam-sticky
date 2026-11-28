@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstring>
+#include <string>
 
 #include "design_tokens.h"
 #include "in_psram.h"
@@ -13,10 +14,10 @@
 // A line is a bare box as wide as its room and one line box high, and in it a window and in that one label. A line that fits is the label alone,
 // as wide as the box, aligned in it. One too long holds its words twice, a gap between, as wide as that, and a step moves the label left in the
 // window, which clips it: after a pass the label stands `run` px along, where the words come round, and the next pass is the same. A line that
-// has made its passes stands at its start, and its label holds the words once at the room's width, ending in LVGL's dots, as the dotted label it
-// replaces does: never cut mid-word with no mark. It holds the words twice again when the line begins again. The window reaches `kBleed` px
-// left of the box, so the one pixel by which a glyph's stem may stand left of its cell is drawn as it is in a dotted label: a line that fits,
-// and one that stands after its passes, is pixel for pixel the label it replaces.
+// has made its passes stands at its start, and its label holds as many whole words as fit the room, with no dots and no half word: the line
+// has shown every word, and dots would hide words just read. It holds the words twice again when the line begins again. The window reaches
+// `kBleed` px left of the box, so the one pixel by which a glyph's stem may stand left of its cell is drawn as it is in a plain label: a line
+// that fits is pixel for pixel the label it replaces.
 //
 // The clock is one timer, `motion.marquee-step` apart, that steps every line that is due; a line that rests counts `motion.marquee-rest` in
 // time from when it came to rest, so a line that was set between two steps still rests at least that long. The clock runs while a line is
@@ -31,9 +32,9 @@ constexpr int32_t kBleed = 1;       // the Bitcount fonts' most negative left be
 constexpr size_t kMaxLines = 24;    // the deck's most: a list of four rows' two lines, a page's three, and room for more
 constexpr size_t kMaxOrphans = 24;  // lines deleted a moment ago whose place a screen built again may take over
 
-// What the label holds now: the words once, aligned (they fit); twice with a gap, a pass to come or under way; or once ending in dots, the
+// What the label holds now: the words once, aligned (they fit); twice with a gap, a pass to come or under way; or as many whole words as fit, the
 // passes made.
-enum class Shown : uint8_t { kNothing, kOnce, kTwice, kDots };
+enum class Shown : uint8_t { kNothing, kOnce, kTwice, kWords };
 
 struct Line {
     lv_obj_t *root = nullptr;  // nullptr: the slot is free
@@ -44,6 +45,7 @@ struct Line {
     uint32_t hash = 0;
     uint32_t since = 0;   // an lv_tick_get() time: when the line came to rest at its start
     int32_t room = -1;    // the content width the words were fitted to; -1 until a layout has given one
+    int32_t words_room = -1;  // the room a stopped line's whole words were chosen for: another room chooses again
     int32_t run = 0;      // px of one pass; 0 while the words fit
     int32_t offset = 0;   // px the words stand left of their start
     uint32_t step = 0;    // steps made in the pass under way; 0 at its start
@@ -51,7 +53,7 @@ struct Line {
     bool stopped = false;  // after its passes, standing at its start until its words change, its control is focused, or its page is shown again
     bool focused = false;  // its control was focused or pressed at the last step
     bool holding = false;  // covered mid-pass: it rests its time again before it goes on
-    bool restart_shown = false;  // a stopped reading covered: it keeps its dots, and begins again once shown
+    bool restart_shown = false;  // a stopped reading covered: it keeps its words, and begins again once shown
     Shown shown = Shown::kNothing;
 };
 
@@ -158,8 +160,8 @@ void Restart(Line &line, uint32_t now)
         return;
     }
     Place(line);
-    if (line.shown == Shown::kDots && line.room >= 0) {
-        Fit(line);  // the words twice in place of the dots: the line steps again
+    if (line.shown == Shown::kWords && line.room >= 0) {
+        Fit(line);  // the words twice in place of the whole words: the line steps again
     }
 }
 
@@ -200,26 +202,61 @@ bool ShowTwice(Line &line)
     return true;
 }
 
-// The label holds the words once at the room's width on the box's line, ending in LVGL's dots as the dotted label it replaces does.
-void ShowDots(Line &line, int32_t room)
+// Whether a whole word ends after `text[i]` and before `text[i + 1]`: a space follows, or `text[i]` is a hyphen, a slash or an underscore — a
+// name's and a path's own breaks ("agent-deck-studio", "components/agent_deck").
+bool WordEndsAfter(const char *text, size_t i)
 {
-    lv_obj_set_width(line.label, room);
-    if (line.shown != Shown::kDots) {
-        lv_obj_set_height(line.label, lv_obj_get_height(line.root));  // one line, its padding included, as `ui::FitLineBox` gives a dotted label
-        lv_label_set_long_mode(line.label, LV_LABEL_LONG_MODE_DOTS);
-        lv_label_set_text(line.label, line.text);
-        lv_obj_set_style_text_align(line.label, LV_TEXT_ALIGN_LEFT, 0);
-        line.shown = Shown::kDots;
-    }
+    return text[i] != ' ' && (text[i + 1] == ' ' || text[i + 1] == '\0' || text[i] == '-' || text[i] == '/' || text[i] == '_');
 }
 
-// A line too long for its room: the words in dots while it stands after its passes, twice while it steps or will. False when there is no
+// The longest start of `text` that ends with a whole word and fits `room` at `font`: its length in bytes. 0 when even the first word does
+// not fit.
+size_t WholeWords(const lv_font_t *font, const char *text, int32_t room)
+{
+    size_t best = 0;
+    std::string head;
+    for (size_t i = 0; text[i] != '\0'; ++i) {
+        if (!WordEndsAfter(text, i)) {
+            continue;
+        }
+        head.assign(text, i + 1);
+        if (WordsWidth(font, head.c_str()) > room) {
+            break;
+        }
+        best = i + 1;
+    }
+    return best;
+}
+
+// The line stands after its passes: the label holds its start, as many whole words as fit the room, with no dots and no half word (the
+// person, 2026-11-28: "it shouldn't truncate if it's scrolling"). A first word longer than the room stands cut where the window ends it.
+void ShowWords(Line &line, int32_t room)
+{
+    if (line.shown == Shown::kWords && line.words_room == room) {
+        return;
+    }
+    line.words_room = room;
+    const lv_font_t *font = lv_obj_get_style_text_font(line.label, LV_PART_MAIN);
+    const size_t n = WholeWords(font, line.text, room);
+    lv_obj_set_height(line.label, lv_obj_get_height(line.root));  // one line, its padding included, as `ui::FitLineBox` gives a label
+    lv_label_set_long_mode(line.label, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_width(line.label, LV_SIZE_CONTENT);
+    if (n > 0) {
+        lv_label_set_text(line.label, std::string(line.text, n).c_str());
+    } else {
+        lv_label_set_text(line.label, line.text);  // the window clips it at the room's edge
+    }
+    lv_obj_set_style_text_align(line.label, LV_TEXT_ALIGN_LEFT, 0);
+    line.shown = Shown::kWords;
+}
+
+// A line too long for its room: its whole words while it stands after its passes, twice while it steps or will. False when there is no
 // memory for the words twice: the line then holds still at its start this time, and the next fit tries again.
 bool FitSteps(Line &line, int32_t room)
 {
     EnsureClock(false);  // the room shrank under words that fitted: the clock may have gone
     if (line.stopped) {
-        ShowDots(line, room);
+        ShowWords(line, room);
     } else if (!ShowTwice(line)) {
         line.stepping = false;
         return false;
@@ -231,7 +268,7 @@ bool FitSteps(Line &line, int32_t room)
     return true;
 }
 
-// Fits the label to the room the box has now: the words once, aligned, when they fit; twice, a gap between, when they do not; in dots once
+// Fits the label to the room the box has now: the words once, aligned, when they fit; twice, a gap between, when they do not; in whole words once
 // their passes are made.
 void Fit(Line &line)
 {
@@ -280,7 +317,7 @@ void StandStill(Line &line, uint32_t now)
     line.since = now;
     line.holding = line.step != 0;  // a pass under way stands where it is, and rests again before it goes on
     if (line.stopped && ControlOf(line.root) == nullptr) {
-        line.restart_shown = true;  // not now: under a cover that leaves it in view it keeps its dots, never cut words
+        line.restart_shown = true;  // not now: under a cover that leaves it in view it keeps its whole words
     }
 }
 
@@ -310,7 +347,7 @@ void MoveOn(Line &line, uint32_t now)
         line.since = now;
         line.stopped = true;
         line.offset = 0;
-        ShowDots(line, line.room);  // the words once, ending in dots: the one change this stop draws
+        ShowWords(line, line.room);  // its start in whole words: the one change this stop draws
     } else {
         line.offset = OffsetAt(line, line.step);
     }

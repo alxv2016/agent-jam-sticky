@@ -30,3 +30,4 @@ What scores of 0, 2 and 4 look like on this dimension, for the `ui-designer` jud
 ## From the person
 
 - **2026-11-23, poor** (T1) — "Type with no visual balance: a label and its description, headings and headers paired by a 1.5 size jump with nearly the same weight"
+- **2026-11-28, poor** (T9) — "Design rule, a primary action or CTA should always be the black primary button while a secondary or supporting action is the outline. The flow of information follows the UX standards in eye scanning in a Z pattern for information hiearchy. In a window or container is represented by a border the Z pattern always flow information to end with the primary action"

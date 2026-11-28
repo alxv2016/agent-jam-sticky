@@ -14,6 +14,11 @@ colors:
     sparse:  # two patterns lighter than level 2, drawn by a disabled control's words and, the eighth, by elevation 1's offset — no panel level, a UI fill on every refresh
       sixteenth: "#F8F8F8"  # one black pixel in sixteen, in linear light — words on a disabled control's face
       eighth: "#F0F0F0"  # one black pixel in eight, in linear light — a disabled row's name on the white page
+    fade:  # the mascot's top-lit fades: the 8 x 8 Bayer from its top row to its feet, locked to the glass — no panel level, fills only; each hex its top's average in linear light
+      body: "#B3B3B3"  # 29 white pixels in 64 at the top (45 %) to black at the feet — the body, hands and legs
+      shade: "#7C7C7C"  # 13 in 64 (20 %) to black — a side turned away
+      faded-body: "#DADADA"  # 45 in 64 (70 %) to 26 (40 %) — a previous chat's body
+      faded-shade: "#CACACA"  # 38 in 64 (60 %) to 13 (20 %) — its turned-away side
   background: "{colors.white}"  # the glass behind everything
   surface-action: "{colors.black}"  # the one action a screen is for
   surface-chosen: "{colors.black}"  # a chosen row, chip or option — never focus
@@ -35,8 +40,8 @@ colors:
   shadow-2: "{colors.scale.primary.2}"  # elevation 2's offset, a bottom sheet's: the light dither
   shadow-3: "{colors.scale.primary.1}"  # elevation 3's offset, a dialog's: the dark dither
   keyline: "{colors.white}"  # the line round an offset's outer edge, so it keeps an edge over a dithered ground
-  mascot-body: "{colors.scale.primary.1}"  # the mascot's body, hands and legs: a level lighter than its shade, a level darker than its tint — provisional, refined on the glass
-  mascot-shade: "{colors.scale.primary.0}"  # a side of the mascot turned away
+  mascot-body: "{colors.scale.fade.body}"  # the mascot's body, hands and legs: lit from above, a fade lighter than its shade's at every row
+  mascot-shade: "{colors.scale.fade.shade}"  # a side of the mascot turned away: the darker fade
   mascot-tint: "{colors.scale.primary.2}"  # a hand in front of the mascot's body
   mascot-laptop: "{colors.scale.primary.2}"  # the work's laptop
   mascot-flag: "{colors.scale.primary.2}"  # the finish's flag
@@ -47,8 +52,8 @@ colors:
   mascot-sweat: "{colors.scale.primary.2}"  # the sweat's beads
   mascot-confetti-a: "{colors.scale.primary.0}"  # the celebrate's confetti, every other piece
   mascot-confetti-b: "{colors.scale.primary.2}"  # and the pieces between
-  mascot-faded-body: "{colors.scale.primary.2}"  # a previous chat's mascot: its body
-  mascot-faded-shade: "{colors.scale.primary.1}"  # its shade
+  mascot-faded-body: "{colors.scale.fade.faded-body}"  # a previous chat's mascot: its body, the body's fade made lighter
+  mascot-faded-shade: "{colors.scale.fade.faded-shade}"  # its shade, the shade's fade made lighter
   mascot-faded-tint: "{colors.scale.sparse.eighth}"  # its tint
 typography:
   # The primitives: Bitcount Single at one bit a pixel, each size a multiple of 10 px but the smallest, 26. Its line is 1.2 em to 40 px, then tapers,
@@ -210,7 +215,7 @@ typography:
     fontSize: 26px
     fontWeight: 700
     lineHeight: 32px
-  caption-regular:  # = typography.scale-26-regular: the needs-you list's facts line and its heading's count line, a question card's detail, `caption`'s size at body's weight
+  caption-regular:  # = typography.scale-26-regular: a question card's detail, `caption`'s size at body's weight
     fontFamily: Bitcount Single
     fontSize: 26px
     fontWeight: 400
@@ -968,7 +973,8 @@ When two pull against each other, the earlier wins — between options that both
   2026-11-27: "so it's never always in the same spot"): `scale.primary.1` as one white pixel in four, `scale.primary.2` as three in four. A disabled
   control's words take two sparser patterns, `scale.sparse`, one black pixel in sixteen and one in eight — no panel
   level, so `scale.primary` is the panel's four greys and `scale.sparse` the two patterns beside them, for those words and, the
-  eighth, for elevation 1's offset.
+  eighth, for elevation 1's offset. `scale.fade` is the mascot's four fades, lit from above (Colors → The mascot's greys).
+  Every one of them is the same 8 x 8 Bayer at its count of white pixels, so the patterns nest (the person, 2026-11-28).
 - **Text and lines are never dithered** — a grey text or line role draws solid: level 1 black, level 2 white. Two cases
   are the exception. A disabled control's words, `text-disabled` and `text-disabled-page`, draw in their sparse dither,
   still one bit a pixel (DESIGN → Components → States → Disabled). So do the unlit bars of a signal glyph (DESIGN → Exceptions).
@@ -1027,6 +1033,9 @@ When two pull against each other, the earlier wins — between options that both
   role keeps its job and takes the other end of the scale: `background` black; `text-primary`, `outline` and `focus-ring`
   white; a chosen or on surface white with black words. It is one rule at the glass, not a second set of tokens. Every screen,
   the hardware test and the frame kept while the deck sleeps or is off turn with it, and a change is one full refresh.
+- **The mascot's fades flip with every pixel** — inverted, the mascot is brightest at its feet and its turned side the lighter one (the
+  person, 2026-11-28: "inverted mascot is fine"). After a full refresh the glass drives its black once more, and again once still, as a
+  full's black relaxes to grey where a partial's holds (STICKY_EPAPER_WAVEFORMS §3.4).
 - **The light dither is the first exception: inverted, it draws one white pixel in eight, not the dark dither's one in four** — a
   plain flip would leave white words on a card at 3.5 : 1, the case Elevation & Depth → Dither forbids. One in eight puts them at
   6 : 1 and keeps a card 3.5 : 1 off the black page.
@@ -1040,10 +1049,16 @@ When two pull against each other, the earlier wins — between options that both
 ### The mascot's greys
 
 - **Claude's mascot wears its own roles, `colors.mascot-*`, and only the mascot wears them** — the agent deck's orange
-  roles in the panel's greys. The shade is black, the body dark grey and the tint light grey, a level apart in the deck's
-  order and set toward the ink for the white glass. Its eyes are holes to the glass. Every role is a fill, so a partial
-  refresh draws each grey as its dither (The four levels). Provisional: the person's "looks good", refined once they have
-  seen the mascot on the glass; the picture is the mascot-animation skill's model sheet.
+  roles in the panel's greys. The tint is light grey. Its eyes are holes to the glass. Every role is a fill, so a partial
+  refresh draws each grey as its dither (The four levels).
+- **Lit from above: the body and the side turned away are fades** (`colors.scale.fade`; the person, 2026-11-28, "approve build" and
+  "looks good build and flash" on the drafts). The body runs from 45 % white at the mascot's top row to black at its feet, and
+  the turned-away side from 20 % to black, so it stays the darker at every row. Both are the one 8 x 8 Bayer every grey on the
+  glass is drawn with, locked to the glass's pixels. The glass finds the mascot's top and feet in each frame, so the fade squashes,
+  stretches and crouches with it. A previous chat's mascot wears the same fades made lighter: 70 % to 40 % and 60 % to 20 % (the
+  person, 2026-11-28: "start it darker", so its head keeps its edge at the needs-you list's size). Each dot of a fade's dither grows
+  with the mascot: a block a cell / 12 wide, 2 x 2 glass pixels at home's 24 px cell and one at the needs-you avatar's 6 px, so no
+  lone pixel holds a print (the person, 2026-11-28, after 4 x and 2 x on the glass: "I like the 2x dots better").
 - **A sub-agent cannot take a hue of its own** — on this glass it is told by its words, never by its grey alone.
 - **Decoration, exempt from contrast** — the mascot carries no fact the page does not say in words.
 
@@ -1083,19 +1098,19 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 | `hero` | `scale-60-bold` | 60 px, 18.4 pt | A figure or a word taken in at a glance — never the clock, which has a size of its own |
 | `display` | `scale-50-bold` | 50 px, 15.3 pt | One per screen at most: a sticky's words |
 | `headline` | `scale-40-bold` | 40 px, 12.3 pt | A screen's title |
-| `body` | `scale-30-regular` on a 40 px line | 30 px, 9.2 pt | Everything people read: a transcript, a summary, a note; a row's state and value words; a dropdown's options; a status block's description |
+| `body` | `scale-30-regular` on a 40 px line | 30 px, 9.2 pt | Everything people read: a transcript, a summary, a note; a row's state and value words, where a page leaves the kit's default |
 | `label` | `scale-30-bold` | 30 px, 9.2 pt | The status bar's title, buttons, hints, tags, a row's title, a choice card's name, the chosen dropdown option, a field's typed text — `body`'s size, in bold |
 | `caption` | `scale-26-semibold` | 26 px, 8 pt | Timestamps, a field's placeholder, a detail row's value one size down, the name on the kit's default detail row (the hardware test's About page and Serial number), the status band's news — the smallest words on the glass, 12 px a character |
 | `caption-loose` | `scale-26-semibold` on a 40 px line | 26 px, 8 pt | A text view's lines: `caption` on a line 1.5 em apart, easy to follow back |
 | `title` | `scale-30-semibold` | 30 px, 9.2 pt | The agent deck's screens' names and headings — "Needs you", "Usage 42%", an agent's name, "Settings" — and a small chip's words: `label`'s size one weight lighter, so a heading reads between `body` and `label` |
 | `caption-strong` | `scale-26-bold` | 26 px, 8 pt | A Wi-Fi network's name over its facts; a choice card's name and a detail row's label one size down, where a screen sets its words one size under `label` (Components → The kit → Words one size down); `caption`'s size, bold |
-| `caption-regular` | `scale-26-regular` | 26 px, 8 pt | The needs-you list's facts line under its `body` names, its heading's count line under `title`, a question's choice card's detail and a Wi-Fi network's facts under their `caption-strong` names, and any supporting line a screen sets under `body` words (Components → The kit → List row); `caption`'s size at `body`'s weight, so the line is lighter than the words over it |
+| `caption-regular` | `scale-26-regular` | 26 px, 8 pt | A question's choice card's detail under its `caption-strong` name; the needs-you list, the Wi-Fi network rows and the status lines take the semibold weights instead (the person, 2026-11-28: the regular weight "looks like a different pixel font"); `caption`'s size at `body`'s weight, so the line is lighter than the words over it |
 
 ### Reading
 
 - **24 characters of `body` a line** across the content width — wrap, never truncate, words people read.
 - **Truncate only a label whose full words are one press away.** On the agent deck's screens a one-line field too long for
-  its room rests with its start in view and then steps along its words, as a marquee. After its passes it stands at its start ending in dots (Exceptions → Stepped lines on the deck's screens). Body text and every other words that can wrap still wrap, never step.
+  its room rests with its start in view and then steps along its words, as a marquee. After its passes it stands at its start in whole words, no dots (Exceptions → Stepped lines on the deck's screens). Body text and every other words that can wrap still wrap, never step.
 - **`hero` and `display` are large text** for contrast — WCAG's 14 pt bold.
 - **`hero` and `display` set one or two lines** — a third line is `body`.
 - **Figures keep their width** — every character is the same width — so a changing number, the clock, the battery, a
@@ -1185,7 +1200,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 ### Flat on white
 
 - **Depth is a line and a hard offset, never a blur or a gradient** — a blur is greys a partial refresh throws away,
-  and a gradient bands into four steps.
+  and a smooth gradient bands into four steps. The mascot's fades are no depth: they are its colour, lit from above, drawn as the
+  one Bayer at a count a row, which every partial refresh keeps (Colors → The mascot's greys).
 - **A raised surface — a dialog — has a `spacing.stroke.strong` outline and an offset**: its own shape
   `spacing.overlay-offset` away, in the dither of its elevation level (below), never solid black, ringed on its outer side by a
   `spacing.stroke.hairline` keyline in white. Over white the keyline is invisible; over a dithered ground — a disabled field, a
@@ -1222,7 +1238,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **A dither is the only grey a UI element shows.** These are a band, a toggle's, segment's or slider's track, a chip's,
   card's or tonal button's fill, a progress bar's empty part with its step in words, a scroll indicator's track, an
   overlay's offset, and a disabled control's face, with no outline and the reason in words. The two patterns read as two distinct greys on the
-  V1.0's glass, close to the true greys.
+  V1.0's glass, close to the true greys. Claude's mascot is no UI element: its body and turned-away side are fades of the same Bayer
+  (Colors → The mascot's greys).
 - **Words sit only on the light dither, in black** — 16 : 1 against its average; never on the dark dither, where
   white words average 3.5 : 1 and their edges break up. On the inverted glass the light dither is one white pixel in eight,
   and words on it are white, 6 : 1 (Colors → Inverted). A disabled control's words are the one exception: a sparser
@@ -1396,8 +1413,14 @@ serves, reached and used by the keys and by touch.
 
 - **Status bar, status band, footer** — the regions; the status band only where a screen gets news (DESIGN → Layout → Regions). The
   status bar's title is `label`; the band's news is `caption`.
+- **The primary action is the black action button; a secondary or supporting one is the outline** — and the eye reads a screen,
+  or any window or container with a border, as a Z, so its information ends on the primary action: last, at the right of a pair
+  or the end of a footer, Cancel, Back or Deny before it (the person, 2026-11-28: "a primary action or CTA should always be the
+  black primary button while a secondary or supporting action is the outline … the Z pattern always flow information to end with
+  the primary action"). A screen's one call to action stands alone in black; a lone way out — Cancel, Dismiss, Back — is the
+  outline.
 - **Button** — the action button (black, one per screen, `button-action`), the outline button (`button-outline`), the
-  tonal button (the light dither, black words, `button-tonal`) for a second action that is not Cancel, and the ghost
+  tonal button (the light dither, black words, `button-tonal`) for the foot's icon buttons, never a screen's second action, and the ghost
   button (words alone, `button-ghost`), which reads as a link. **A screen holds two boxed buttons at most** (the person,
   2026-11-27: "there should never be 3 buttons on screen"). A third option is the ghost button, a link with no box, or a
   small chip (`chip-small`) in the content's body under the words it acts on. It is never a third boxed button beside the
@@ -1446,7 +1469,7 @@ serves, reached and used by the keys and by touch.
 - **List row** — a title and a supporting line in `spacing.list-row-height`, 80 px, `rounded.lg`. It has `spacing.sm`
   above and below, `spacing.md` either side, `spacing.md` from the next row and no rule between. A one-line row is
   `spacing.target`, 64 px. The ring and the gap separate rows. Its title is `label`; a screen whose names are the page's
-  own words — the agent deck's needs-you list — sets them in `body`, 30 px regular, so the names are not heavier than the
+  own words — the agent deck's needs-you list — sets them 30 px semibold (`title`'s font), never the regular weight (the person, 2026-11-28: the regular weight "looks like a different pixel font"), so the names are not heavier than the
   page's title over them. A line too long for the row ends in LVGL's dots by default; a row may ask for the stepped line
   instead — the needs-you list does, for its names and facts (Exceptions → Stepped lines on the deck's screens). A row's supporting line is `caption` by default and `text-secondary`. A screen whose names are in `body` sets it in `caption-regular`, 26 px regular, as the needs-you list's facts. That makes a regular line under a regular name, the name the larger and the line the lighter in size and colour; a semibold line under a regular name would be the heavier. The kit's other list rows keep `caption`. The two are 24 px lines, so the row stays 80 px and centred.
 - **Timeline** — date chips, then the chosen date's recordings as list rows.
@@ -1475,11 +1498,11 @@ serves, reached and used by the keys and by touch.
   one verb under a title that names what it destroys ("Delete", under "Delete this note?"), and its dialog opens with
   focus on Cancel. It sits
   in the middle of the glass, `spacing.edge` from its sides, behind a catcher the size of the glass. It stands on a `spacing.stroke.strong`
-  outline, `rounded.md`, `spacing.lg` inside, its title in `label` and its message in `body` `spacing.pair-xl` under it, and `spacing.group` over the two buttons, half width
-  `spacing.item` apart. Its offset, `spacing.overlay-offset` down and to the right in `shadow-3`, stands inside the page's margin
+  outline, `rounded.md`, `spacing.lg` inside, its title in `label` and its message in `caption`, a step under it in size and weight (the person, 2026-11-28: "raise it"), `spacing.pair-xl` under it, and `spacing.group` over the two buttons, half width
+  `spacing.item` apart, Cancel on the left and the action on the right, the flow from going back to going on (the person, 2026-11-28). Its offset, `spacing.overlay-offset` down and to the right in `shadow-3`, stands inside the page's margin
   (Elevation & Depth). A touch outside it is eaten (Focus and input).
 - **Network row** — a Wi-Fi network in `spacing.list-row-height`, 80 px, `rounded.lg`, `spacing.md` either side and `spacing.sm`
-  above and below. Its name is `caption-strong`, 26 px bold, over its facts line in `caption-regular`, 26 px regular: the same size and line, so the row's layout is the one it had, and the name reads first by its weight, bold over regular as on the question's cards (the person, 2026-11-26). The name runs up to 28 characters and then LVGL's dots, or, where a screen asks, a stepped line (the agent deck's Wi-Fi page and settings; Exceptions → Stepped lines on the deck's screens). An open
+  above and below. Its name is `caption-strong`, 26 px bold, over its facts line in `caption`, 26 px semibold: the same size and line, so the row's layout is the one it had, and the name reads first by its weight, bold over semibold (the person, 2026-11-28: the regular weight "looks like a different pixel font"). The name runs up to 28 characters and then LVGL's dots, or, where a screen asks, a stepped line (the agent deck's Wi-Fi page and settings; Exceptions → Stepped lines on the deck's screens). An open
   network says "Open" and a secured one carries a padlock before "Locked". The connected one carries a check before "Connected"
   and then its padlock or "Open", and the one being joined says "Connecting…". At the right end stands its signal, a glyph alone
   with no word, centred on the row's height. The lit bars are black and the unlit bars the light dither, drawn under them on the
@@ -1520,9 +1543,9 @@ serves, reached and used by the keys and by touch.
   glass's width, anchored to its bottom and hanging off it, so only its top edge and its `rounded.2xl` corners show. It has
   no outline: the offset rising from its top edge in `shadow-2`, elevation 2 (Elevation & Depth), stands it off the page
   (Exceptions → The select sheet's edge). From its top: `spacing.md`, the field's name in `label`, `spacing.md`, a list view of
-  rows `spacing.md` apart, `spacing.md`, and its foot, `spacing.footer` high, in the footer's place. It holds Cancel, centred. A row is an option in `body`, 20 characters to a line,
+  rows `spacing.md` apart, `spacing.md`, and its foot, `spacing.footer` high, in the footer's place. It holds Cancel, centred. A row is an option in its field's own role — `label`, or `caption` where the page sets its field to it — 20 characters to a line,
   wrapping to a second line and growing — never cut — with 64 px as its floor. The chosen row is `band`, the light dither,
-  under black words in `label`, with the check at its right end (DESIGN → Exceptions). A page holds four whole rows, or three when four would cover the field that
+  under black words in the same role, with the check at its right end (DESIGN → Exceptions): the regular `body` beside the page's semibold read as another font (the person, 2026-11-28). A page holds four whole rows, or three when four would cover the field that
   opened it. The test is the field's bottom, the ring, white and the offset above the sheet's top: a field ending at y 294
   or higher takes four, one lower takes three, never fewer. The sheet keeps its height, and the scroll indicator shows from the second page.
   It opens with focus on the chosen row, on its page. The page behind is out of the walk, and a touch above the sheet is
@@ -1609,12 +1632,12 @@ serves, reached and used by the keys and by touch.
   wraps with the tick alone; any other stops at its ends with `sound.at-end`. A tap on a neighbour steps one, one vertical swipe
   steps one on the lift, and nothing follows a finger. Use it for one value in a list of up to about 60; under about eight named
   options use the select list, for a level the range slider.
-- **Status block** — a heading in `label` over a line in `body`, `spacing.pair-md` apart between their own boxes. The deck's mark
+- **Status block** — a heading in `label` over a line in `caption`, a step in size and weight, `spacing.pair-sm` apart between their own boxes as every label-over-caption pair. The deck's mark
   stands beside them: a check, a clock or a link-off, `spacing.status-mark` of art at one bit, compiled into the widgets component
   alone, drawn 85 tall and compiled at most 73 wide. The mark stands flush left in a slot `spacing.status-mark-slot` wide, and the words follow a
   `spacing.lg` after the slot, so every block's words stand at one x (`edge` + slot + `lg`, 121 px on the glass), whatever its mark.
   It marks an empty or a done state. With no mark the slot stays empty, and the words stand where they would after a mark.
-  **A stacked block** is the same three parts in a column, all centred across the content: the mark, `spacing.item` under it the heading in `label`, and under that, `spacing.pair-md` between their own boxes, the line in `body`, wrapping and centred. There is no slot, so a mark of its own width stands. The deck's Wi-Fi, 81 px of art, is the one mark wider than the slot, and only a stacked block takes it. A screen that holds one block alone — a state of the Wi-Fi page, an answered request —
+  **A stacked block** is the same three parts in a column, all centred across the content: the mark, `spacing.item` under it the heading in `label`, and under that, `spacing.pair-sm` between their own boxes, the line in `caption`, wrapping and centred. There is no slot, so a mark of its own width stands. The deck's Wi-Fi, 81 px of art, is the one mark wider than the slot, and only a stacked block takes it. A screen that holds one block alone — a state of the Wi-Fi page, an answered request —
   stacks it and centres it on the glass's height.
 - **Recording indicator** — "Recording" and its time, with a distinct tone at start and stop.
 
@@ -1634,7 +1657,7 @@ serves, reached and used by the keys and by touch.
   6 px clear of the foot's icons `[HOST]`. The look says it, not words: the heavier ring, and a roller's
   inverted middle row; its footer shows Cancel.
 - **Chosen** — inverted: `surface-chosen` with `text-on-fill` on a segment's item and a home row. A select sheet's option
-  is chosen by `band`, the light dither, under its words in `label` and its check (the person, 2026-11-26); a roller's open
+  is chosen by `band`, the light dither, under its words and its check (the person, 2026-11-26); a roller's open
   middle row keeps the inversion, the value under edit (the person's choice, the same day). A chip is chosen by
   a black edge, a card or radio row by the dot or check in its mark, and a checkbox or radio by its black fill and its
   white check or dot, never a grey alone.
@@ -1779,7 +1802,7 @@ support, Not applicable, with a reason on every row. A closed device is rated by
 | 3.3.2 Labels or instructions | Partially supports | Every input has a label, and instructions stand only where input is unusual (Accessibility, above). Welcome and Help are not built, so the conventions are not taught yet (Open items → Welcome and Help) |
 | 4.1.2 Name, role, value | Not applicable | Closed software with no assistive technology (EN 301 549 11.4.1.2.2); state is drawn |
 | 4.1.3 Status messages | Not applicable | EN 301 549 11.4.1.3.2; the status line and its sounds are good design, not a claim |
-| WCAG 2.2.2 Pause, stop, hide: stepped lines | Supports | A stepped line (Exceptions → Stepped lines on the deck's screens) stops itself: after its three passes, about 51 s for a 62-character line, it stands at its start ending in dots, a line in a control and a reading alike, and moves again only when its words change, its page is turned to or shown again, or its control is focused or pressed. Nothing on a page stepped keeps moving for ever (the person's decision, 2026-11-26) |
+| WCAG 2.2.2 Pause, stop, hide: stepped lines | Supports | A stepped line (Exceptions → Stepped lines on the deck's screens) stops itself: after its three passes, about 51 s for a 62-character line, it stands at its start in whole words, no dots, a line in a control and a reading alike, and moves again only when its words change, its page is turned to or shown again, or its control is focused or pressed. Nothing on a page stepped keeps moving for ever (the person's decision, 2026-11-26) |
 | WCAG 2.2.2 Pause, stop, hide: Claude's mascot | Partially supports | Claude's mascot loops its move for as long as its screen is up and rests when the device sleeps (Exceptions → Claude's mascot on the deck's screens); the person cannot pause it otherwise |
 | EN 301 549 5.1.3.1 Non-visual access | Does not support | No speech or tactile output; the buzzer sounds event tones only, with no labels. 5.1.3.2 to 5.1.3.16 follow: not applicable |
 | EN 301 549 5.1.4 Closed functionality: text size | Partially supports | The smallest role is `caption`, 26 px; the visual angle at a stated viewing distance is not computed (Open items → The viewing distance) |
@@ -1902,7 +1925,7 @@ The mascot loops its state's move on the agent deck's screens, over everything.
 - **Why:** the person's decisions, 2026-11-25, over a move that plays once and holds and over a still pose: "Loop like the deck", and "the mascot needs to also be above all UI". On the list, 2026-11-26, "you are missing the animations idle animations on the
   mascots in the agent list", the deck's own cycle, its numbers unchanged. The deck's mascot is its face, and what it is doing is how the deck tells a state at a glance — working, waiting, done — which a still pose does not. It is over the other elements because a move that goes behind a chip or a line of words is clipped in its middle and reads as a fault.
 - **Where it stops:** the widget's own moves (`components/widgets/src/mascot.cpp`), the same flipbook the hardware test's mascot
-  page plays, on the pages named above, one mascot to a page. The needs-you list's avatars are the one place a page holds several. Its cycle plays only the idle's lean and look-around, never a walk or a skip out of the avatar's place, and in front of nothing: an avatar leans within its row's room and over no word. No other element of a screen animates. The mascot carries no fact the page does not say in words (Colors → The mascot's greys), so a frame that is late or dropped loses nothing. Its moments
+  page plays, on the pages named above, one mascot to a page. The needs-you list's avatars are the one place a page holds several. A walk or a skip stays on the glass, turning at a wall half a cell inside its edge (STICKY_AGENT_DECK §6). The avatars' cycle plays only the idle's lean and look-around, never a walk or a skip out of the avatar's place, and in front of nothing: an avatar leans within its row's room and over no word. No other element of a screen animates. The mascot carries no fact the page does not say in words (Colors → The mascot's greys), so a frame that is late or dropped loses nothing. Its moments
   sound with its frames as Motion → Sound sets. A covered screen's loop waits (Motion → Waits and things that update on their own). Every frame is a partial refresh that counts toward the twenty. A list's avatars are heard as the home view's mascot is, by their moments, and a blink two of them share is heard once. A list covered by a request stops its cycle, and one entered begins it again from 3 s.
   A loop runs for as long as its screen is up and rests when the device sleeps, and so does the needs-you list's cycle (the person,
   2026-11-26: "it will rest during when the device sleeps"). While its move plays, the mascot of a deck page (home, an agent's page, standby, a closed request's spin — not the list's avatars
@@ -1912,13 +1935,13 @@ The mascot loops its state's move on the agent deck's screens, over everything.
 
 ### Stepped lines on the deck's screens
 
-A one-line field too long for its room rests, then moves along its words in steps, and stands ending in dots once it has made its passes.
+A one-line field too long for its room rests, then moves along its words in steps, and stands at its start in whole words once it has made its passes.
 
 - **What:** a one-line text field that does not fit its room. On the deck's screens these are an agent's name over its chip, the doing line and "in <session>", the request's tool and a joining network's name. They are also a needs-you row's name and facts, and the name on a network row (the joined network, the Mac's networks, the settings' row).
   - **It rests** `motion.marquee-rest`, 4 s, with its start in view.
   - **It then moves** `spacing.marquee-step`, 48 px, every `motion.marquee-step`, 1 s: one partial refresh a step.
   - **It makes three passes round**, the text coming round after a gap of three spaces, and stands at its start.
-  - **It then stands in dots:** its words once, cut where its room ends, with LVGL's three full stops in place of the rest, so no word is cut with no mark. It draws the dotted label's pixels and no frame while it stands. When it begins again it holds its words twice and steps.
+  - **It then stands in whole words:** its start, as many whole words as fit its room, with no dots and no half word — a word ends at a space, or after a hyphen, slash or underscore, so a name or a path breaks at its own joins, and a first word longer than the room stands whole, cut where its room ends: it has shown every word, and dots would hide words just read (the person, 2026-11-28: "it shouldn't truncate if it's scrolling what's the point then"; "Start, cut at a word"). It draws no frame while it stands. When it begins again it holds its words twice and steps.
   - **Drawn whole:** the line's words are drawn at their role, at one bit a pixel; only where they stand changes, a whole number of pixels a step.
   - **One clock:** every stepped line on a screen moves on one clock, so lines step together and cost one refresh, not one each.
   - **The mascot:** a step lands in whatever frame the glass draws next, so while Claude's mascot is playing it rides that frame.
@@ -1932,7 +1955,7 @@ A one-line field too long for its room rests, then moves along its words in step
   - **One-line fields only**, never body text, which wraps, and never a button's label, a heading that fits or a field whose full
     words are one press away (a value row's value). A list row and a network row end in dots unless a screen asks for the stepped
     line, as the deck's screens do and the hardware test's rows do not.
-  - **Every line stands at its start after its passes**, ending in dots, a line in a control and a reading alike, so no stepped line moves for ever. A line in a control (the line of a row or a button, an ancestor in the focus group) begins again, resting first, when its text is set, or the control is focused or pressed again. A reading, in no control, begins again when its words change or its page is turned to or shown again: a screen entered, a carousel page turned, a page built again with new words under its key. A page built again with the same words leaves it standing in dots. Its full words are one turn of the page, or one focus on its control, away, since the line steps again then. A covered screen's reading is shown again when it is uncovered. Nothing else moves a line.
+  - **Every line stands at its start after its passes**, in whole words, a line in a control and a reading alike, so no stepped line moves for ever. A line in a control (the line of a row or a button, an ancestor in the focus group) begins again, resting first, when its text is set, or the control is focused or pressed again. A reading, in no control, begins again when its words change or its page is turned to or shown again: a screen entered, a carousel page turned, a page built again with new words under its key. A page built again with the same words leaves it standing in whole words. Its full words are one turn of the page, or one focus on its control, away, since the line steps again then. A covered screen's reading is shown again when it is uncovered. Nothing else moves a line.
   - **The same words set again do nothing**: a pass under way goes on, or a line standing stays standing; new words start from their start.
   - **A covered screen's lines stand still**, as everything that updates itself does, and a line on a screen no longer on top
     waits for it. Each step is a partial refresh and counts toward the twenty, about one a second while a line moves, shared with the
@@ -1954,7 +1977,7 @@ Three of the agent deck's screens leave by themselves.
 
 The agent deck's small supporting lines are words in the dark dither, 3.5 : 1 on the white glass.
 
-- **What:** `colors.text-quiet`, the dark dither (`scale.primary.1` as a fill) drawn as words on every refresh, in `caption` (`ui::QuietWords`), or in `caption-regular` for the count line under a heading. It is the reset lines under the usage bars, a session's or a sub-agent's tokens, a request's or a question's agent name, and "4 sessions" under the needs-you title, in `caption-regular`. It is also "No plan data" where the usage is unknown, and the Wi-Fi page's supporting lines ("Pick the Mac's network", "This takes a few seconds.", "Your Mac keeps the pairing."). A word in the dark dither averages 3.50 : 1 against the white in linear light (STICKY_DESIGN_TOKENS §2.3). That is under the 4.5 : 1 floor for text (Colors → Contrast floors), where `text-secondary` is 7.46 : 1 on a full refresh and black on a partial one.
+- **What:** `colors.text-quiet`, the dark dither (`scale.primary.1` as a fill) drawn as words on every refresh, in `caption` (`ui::QuietWords`). It is the reset lines under the usage bars, a session's or a sub-agent's tokens, a request's or a question's agent name, and "4 sessions" under the needs-you title. It is also "No plan data" where the usage is unknown, and the Wi-Fi page's supporting lines ("Pick the Mac's network", "This takes a few seconds.", "Your Mac keeps the pairing."). A word in the dark dither averages 3.50 : 1 against the white in linear light (STICKY_DESIGN_TOKENS §2.3). That is under the 4.5 : 1 floor for text (Colors → Contrast floors), where `text-secondary` is 7.46 : 1 on a full refresh and black on a partial one.
   It is against principle 1 (Accessible by default) and "Text and lines are never dithered".
 - **Why:** the person's decision, 2026-11-25, over `text-secondary` and a larger size, on the mocks: the grey words stay, the look the agent deck has, where a small line of supporting detail steps back from the facts it serves (the figure, the name, the tool). On a partial refresh `text-secondary` is black, as loud as the heading it sits under. The dither stays grey on every refresh.
 - **Where it stops:** a supporting line only, never the one thing a screen says, never the only sign of a state and never a control's name or a button's words. Each says nothing the screen does not say in a heading, a figure or a name beside it ("Usage 42%" over its reset, "Needs you" over "4 sessions", the tool over its agent). So a reader who cannot make it out loses a detail, not a fact. It is `caption`, or `caption-regular` for the needs-you heading's count line, and the deck's screens' alone. The count line is regular so the heading over it, 30 px semibold, differs in size and weight; its colour is the same quiet dither. Nothing else on the glass takes `text-quiet`, and every other word keeps the floor.
@@ -2055,7 +2078,7 @@ The chosen option of a select sheet is marked by the check, without its word.
 - **A status line left up** — it stays until the next change of screen or its caller retracts it, so on a device that sits on
   one screen for days it can read as current when it is not; whether that is acceptable, or a caller's `Clear` is enough.
 - **The glass's real contrast** — its white and black measured against the nominal 21 : 1.
-- **Whether `caption-regular` reads** — the needs-you list's facts line is 26 px at weight 400, whose strokes are thinner than any other text on the glass (Typography → Face), and the person chose it over `caption` for the hierarchy of the name over its line. The question's choice cards set their detail in it on the light dither, `band`, the person's choice on a V2.0's glass (2026-11-26), and the Wi-Fi network rows' facts and the needs-you rows' facts stand in it on their cards too. The needs-you heading's count line takes the same weight in `text-quiet`, the dark dither, which cuts those strokes further. Whether it holds at one bit a pixel on a V1.0 and a V2.0 board, in `text-secondary`, in `text-quiet`, on the card's dither and on a row that is the chosen inversion, white on black, is the person's look; if it breaks up, the line returns to `caption`.
+- **Whether `caption-regular` reads** — the question's choice cards set their detail in it, 26 px at weight 400, whose strokes are thinner than any other text on the glass (Typography → Face), on the light dither, `band`, the person's choice on a V2.0's glass (2026-11-26). The needs-you list, the Wi-Fi rows and the status lines left it for the semibold weights (the person, 2026-11-28: the regular weight "looks like a different pixel font"). Whether it holds at one bit a pixel on a V1.0 and a V2.0 board, in `text-secondary`, in `text-quiet`, on the card's dither and on a row that is the chosen inversion, white on black, is the person's look; if it breaks up, the line returns to `caption`.
 - **Whether a 2 px hairline and `caption` at 26 px read from a metre away** — on a V1.0 and a V2.0 board.
 - **How many times a full refresh flashes**, against WCAG's three a second.
 - **Press-to-start and press-to-stop recording** beside the hold.

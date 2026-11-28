@@ -499,7 +499,7 @@ void CheckStacked(const std::string &what, lv_obj_t *block, const lv_image_dsc_t
     Check(lv_obj_get_child_count(block) == (art != nullptr ? 3u : 2u), what + ": the mark, the heading and the line");
     Check(lv_label_get_text(title) == std::string(heading) && lv_label_get_text(lines) == std::string(line), what + ": the words");
     Check(FontOf(title) == ui::Font(ui::Type::kLabel), what + ": the heading is label");
-    Check(FontOf(lines) == ui::Font(ui::Type::kBody), what + ": the line is body");
+    Check(FontOf(lines) == ui::Font(ui::Type::kCaption), what + ": the line is caption, a step under its 30 px bold heading");
     if (mark != nullptr) {
         lv_area_t m;
         lv_obj_get_coords(mark, &m);
@@ -524,7 +524,7 @@ void CheckStacked(const std::string &what, lv_obj_t *block, const lv_image_dsc_t
     lv_obj_get_coords(title, &t);
     lv_obj_get_coords(lines, &l);
     const int gap = (l.y1 + lv_obj_get_style_pad_top(lines, LV_PART_MAIN)) - (t.y2 + 1 - lv_obj_get_style_pad_bottom(title, LV_PART_MAIN));
-    Check(gap == dt::kSpacingPairMd, what + ": pair-md between the heading's and the line's own boxes: " + std::to_string(gap));
+    Check(gap == dt::kSpacingPairSm, what + ": pair-sm between the heading's and the line's own boxes: " + std::to_string(gap));
 }
 
 void TestStackedStatus()
@@ -669,7 +669,7 @@ void TestNetworkLook()
     Check(lv_obj_get_height(kept) == dt::kSpacingListRowHeight, "and its row is 80 px high");
     lv_obj_t *facts = lv_obj_get_child(light, 1);
     std::vector<lv_obj_t *> fact_words = LabelsOf(facts);
-    Check(!fact_words.empty() && FontOf(fact_words[0]) == ui::Font(ui::Type::kCaptionRegular), "the facts are caption-regular: 26 px regular under the bold name");
+    Check(!fact_words.empty() && FontOf(fact_words[0]) == ui::Font(ui::Type::kCaption), "the facts are caption: 26 px semibold under the bold name");
     lv_obj_delete(kept);
     Check(Same(lv_obj_get_style_bg_color(light, LV_PART_MAIN), ui::Fill(dt::kColorBand)), "the card's fill is the light dither (the person, 2026-11-26)");
     Check(lv_obj_get_style_border_width(light, LV_PART_MAIN) == 0, "and it has no edge");

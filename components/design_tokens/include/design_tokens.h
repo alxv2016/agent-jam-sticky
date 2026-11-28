@@ -20,6 +20,12 @@ inline constexpr uint8_t kColorScalePrimary2 = 2;  // #AAAAAA
 inline constexpr uint8_t kColorScalePrimary3 = 3;  // #FFFFFF
 inline constexpr uint8_t kColorScaleSparseSixteenth = 4;  // #F8F8F8 — one black pixel in sixteen, in linear light
 inline constexpr uint8_t kColorScaleSparseEighth = 5;     // #F0F0F0 — one black pixel in eight, in linear light
+// The mascot's fades, levels past the sparse two: each a fill whose count the glass reads off the mascot's top and feet (glass_rules.h
+// kFades), the hex its top's average in linear light.
+inline constexpr uint8_t kColorScaleFadeBody = 6;        // #B3B3B3 — 45 % white at the top to black at the feet
+inline constexpr uint8_t kColorScaleFadeShade = 7;       // #7C7C7C — 20 % to black
+inline constexpr uint8_t kColorScaleFadeFadedBody = 8;   // #DADADA — 70 % to 40 %
+inline constexpr uint8_t kColorScaleFadeFadedShade = 9;  // #CACACA — 60 % to 20 %
 inline constexpr uint8_t kColorBlack = kColorScalePrimary0;
 inline constexpr uint8_t kColorWhite = kColorScalePrimary3;
 
@@ -38,10 +44,10 @@ inline constexpr uint8_t kColorShadow1 = kColorScaleSparseEighth;  // #F0F0F0 �
 inline constexpr uint8_t kColorShadow2 = kColorScalePrimary2;      // #AAAAAA — level 2's offset: the light dither
 inline constexpr uint8_t kColorShadow3 = kColorScalePrimary1;      // #555555 — level 3's offset: the dark dither
 inline constexpr uint8_t kColorKeyline = kColorWhite;              // #FFFFFF — the line round an offset's outside
-// Claude's mascot's roles, the agent deck's in the panel's greys: its shade, body and tint a level apart, set toward the
-// ink for the white glass — provisional, the person's "looks good", refined after seeing it on the glass (DESIGN → Colors).
-inline constexpr uint8_t kColorMascotBody = kColorScalePrimary1; // #555555 — the mascot's body, hands and legs: a level lighter than its shade, a level darker than its tint
-inline constexpr uint8_t kColorMascotShade = kColorScalePrimary0; // #000000 — a side of the mascot turned away
+// Claude's mascot's roles, the agent deck's in the panel's greys: its body and its turned-away side the fades, lit from above, and its
+// tint the light grey (DESIGN → Colors → The mascot's greys).
+inline constexpr uint8_t kColorMascotBody = kColorScaleFadeBody; // #B3B3B3 — the mascot's body, hands and legs: lit from above, a fade lighter than its shade's at every row
+inline constexpr uint8_t kColorMascotShade = kColorScaleFadeShade; // #7C7C7C — a side of the mascot turned away: the darker fade
 inline constexpr uint8_t kColorMascotTint = kColorScalePrimary2; // #AAAAAA — a hand in front of the mascot's body
 inline constexpr uint8_t kColorMascotLaptop = kColorScalePrimary2; // #AAAAAA — the work's laptop
 inline constexpr uint8_t kColorMascotFlag = kColorScalePrimary2; // #AAAAAA — the finish's flag
@@ -52,8 +58,8 @@ inline constexpr uint8_t kColorMascotDustFaint = kColorScaleSparseEighth; // #F0
 inline constexpr uint8_t kColorMascotSweat = kColorScalePrimary2; // #AAAAAA — the sweat's beads
 inline constexpr uint8_t kColorMascotConfettiA = kColorScalePrimary0; // #000000 — the celebrate's confetti, every other piece
 inline constexpr uint8_t kColorMascotConfettiB = kColorScalePrimary2; // #AAAAAA — and the pieces between
-inline constexpr uint8_t kColorMascotFadedBody = kColorScalePrimary2; // #AAAAAA — a previous chat's mascot: its body
-inline constexpr uint8_t kColorMascotFadedShade = kColorScalePrimary1; // #555555 — its shade
+inline constexpr uint8_t kColorMascotFadedBody = kColorScaleFadeFadedBody; // #DADADA — a previous chat's mascot: its body, the body's fade made lighter
+inline constexpr uint8_t kColorMascotFadedShade = kColorScaleFadeFadedShade; // #CACACA — its shade, the shade's fade made lighter
 inline constexpr uint8_t kColorMascotFadedTint = kColorScaleSparseEighth; // #F0F0F0 — its tint
 inline constexpr uint8_t kColorThumb = kColorBlack;            // #000000
 inline constexpr uint8_t kColorThumbOn = kColorWhite;          // #FFFFFF

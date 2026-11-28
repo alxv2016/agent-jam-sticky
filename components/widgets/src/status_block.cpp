@@ -46,9 +46,9 @@ lv_obj_t *MakeStatusBlock(lv_obj_t *parent, const char *heading, const char *des
     lv_obj_set_flex_flow(words, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_grow(words, 1);
     lv_obj_set_size(words, 1, LV_SIZE_CONTENT);  // the grow takes the room the mark leaves; the words wrap inside it
-    lv_obj_set_style_pad_row(words, dt::kSpacingPairMd, 0);  // a title over a wrapped description, between their own boxes
+    lv_obj_set_style_pad_row(words, dt::kSpacingPairSm, 0);  // `label` over its `caption` line, as every such pair, between their boxes
     lv_obj_t *title = detail::Words(words, ui::Type::kLabel, heading);
-    lv_obj_t *lines = detail::Words(words, ui::Type::kBody, description, true);
+    lv_obj_t *lines = detail::Words(words, ui::Type::kCaption, description, true);  // 26 px semibold under the 30 px bold heading: a step in size and weight
     detail::Glue(title, lines);
     return block;
 }
@@ -65,10 +65,10 @@ lv_obj_t *MakeStackedStatusBlock(lv_obj_t *parent, const char *heading, const ch
     }
     lv_obj_t *title = detail::Words(block, ui::Type::kLabel, heading);
     lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_t *lines = detail::Words(block, ui::Type::kBody, description, true);
+    lv_obj_t *lines = detail::Words(block, ui::Type::kCaption, description, true);  // 26 px semibold under the 30 px bold heading: a step in size and weight
     lv_obj_set_style_text_align(lines, LV_TEXT_ALIGN_CENTER, 0);
     detail::Glue(title, lines);
-    lv_obj_set_style_margin_bottom(title, lv_obj_get_style_margin_bottom(title, LV_PART_MAIN) + dt::kSpacingPairMd - dt::kSpacingItem, 0);
+    lv_obj_set_style_margin_bottom(title, lv_obj_get_style_margin_bottom(title, LV_PART_MAIN) + dt::kSpacingPairSm - dt::kSpacingItem, 0);
     return block;
 }
 

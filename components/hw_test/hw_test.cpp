@@ -2166,9 +2166,8 @@ void SetSpeed(const char *arg)
 
 // `clean [n] [dither]`: clears image retention from the glass — a pose held in a dithered fill after hours of one move — by n
 // cycles of full refreshes by the OTP's own balanced waveform (STICKY_EPAPER_WAVEFORMS §2), then the screen drawn again in full.
-// Plain, a cycle is the whole glass black, then white. `dither`, it is the mascot's body grey — the dark dither, one pixel in four
-// white — then white, the dither again, black and white: the dither's lone pixels and their neighbours each driven both ways, in the
-// body's own pattern. Each full refresh steps the dither's phase (glass_rules.h), and five fills a cycle against four phases puts the
+// Plain, a cycle is the whole glass black, then white. `dither`, it is the dark dither, one pixel in four white — then white, the
+// dither again, black and white: the dither's lone pixels and their neighbours each driven both ways. Each full refresh steps the dither's phase (glass_rules.h), and five fills a cycle against four phases puts the
 // dither's dot on every corner of its block over four cycles, so a dither clean wants four or more. n is 1 to 20, 5 by default; about 7 s a plain cycle, 17 s a dither
 // one. A cover on LVGL's top layer holds the fill, so the screens under it keep their state.
 void CleanWord(const char *arg)
@@ -2181,7 +2180,7 @@ void CleanWord(const char *arg)
     const int read = arg[0] != '\0' ? std::sscanf(arg, "%d %7s", &cycles, mode) : 0;
     const bool dither = read == 2 && std::strcmp(mode, "dither") == 0;
     if ((arg[0] != '\0' && read < 1) || (read == 2 && !dither)) {
-        std::printf("clean: a count of cycles, 1 to 20, and `dither` for the mascot's own pattern\n");
+        std::printf("clean: a count of cycles, 1 to 20, and `dither` for the dark dither\n");
         return;
     }
     if (cycles < 1 || cycles > 20) {
@@ -2190,7 +2189,9 @@ void CleanWord(const char *arg)
     cycles = std::clamp(cycles, 1, 20);
     const lv_color_t black = ui::Level(dt::kColorTextPrimary);
     const lv_color_t white = ui::Level(dt::kColorBackground);
-    const lv_color_t body = ui::Fill(dt::kColorMascotBody);
+    // The dark dither, even over the whole glass: never the mascot's body colour, a fade the glass would shade by the mascot's rows
+    // beneath the cover (STICKY_DESIGN_TOKENS §4.1).
+    const lv_color_t body = ui::Fill(dt::kColorScalePrimary1);
     const lv_color_t plain[] = {black, white};
     const lv_color_t dithered[] = {body, white, body, black, white};
     const lv_color_t *fills = dither ? dithered : plain;

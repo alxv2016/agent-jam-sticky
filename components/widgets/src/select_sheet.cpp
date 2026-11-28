@@ -84,7 +84,21 @@ void OnBoxDelete(lv_event_t *e)
     delete s;
 }
 
-lv_obj_t *MakeRow(lv_obj_t *parent, const char *text, bool chosen)
+// The role of the field's own words, which every option takes — `label`, or the role a page set its field to (`widgets::SetWordsRole`; the
+// deck's settings, `caption`), so the sheet reads in the page's weight (the person, 2026-11-28: the regular `body` looked like another font).
+ui::Type FieldRole(const Dropdown *dropdown)
+{
+    const lv_font_t *font = lv_obj_get_style_text_font(dropdown->value, LV_PART_MAIN);
+    for (const ui::Type role : {ui::Type::kLabel, ui::Type::kCaption, ui::Type::kTitle, ui::Type::kCaptionStrong, ui::Type::kBody,
+                                ui::Type::kCaptionRegular}) {
+        if (ui::Font(role) == font) {
+            return role;
+        }
+    }
+    return ui::Type::kLabel;
+}
+
+lv_obj_t *MakeRow(lv_obj_t *parent, const char *text, bool chosen, ui::Type role)
 {
     lv_obj_t *row = lv_button_create(parent);
     lv_obj_remove_style_all(row);  // touch-exception: no pressed state (DESIGN → Motion → Press)
@@ -99,7 +113,7 @@ lv_obj_t *MakeRow(lv_obj_t *parent, const char *text, bool chosen)
     lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
     // The chosen row is the light dither, `band`, under black words: a UI fill is its dither on every refresh.
     lv_obj_set_style_bg_color(row, chosen ? ui::Fill(dt::kColorBand) : ui::Level(dt::kColorBackground), 0);
-    // The option in `body`, the chosen one in `label`, wrapping to a second line and then a third, each line on the role's line
+    // The option in the field's role, chosen or not — the band and the check mark the chosen one — wrapping to a second line and then a third, each line on the role's line
     // box. The words column is the one that stands the floor tall and centres its lines: a flex track is as tall as its tallest child, and the
     // row's own minimum would only pad under it.
     lv_obj_t *column = detail::Bare(row);
@@ -109,7 +123,6 @@ lv_obj_t *MakeRow(lv_obj_t *parent, const char *text, bool chosen)
     lv_obj_set_flex_align(column, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_t *words = lv_label_create(column);
     lv_label_set_text(words, text);
-    const ui::Type role = chosen ? ui::Type::kLabel : ui::Type::kBody;  // the chosen option in bold, the rest in regular
     lv_obj_set_style_text_font(words, ui::Font(role), 0);
     lv_obj_set_style_text_line_space(words, ui::LineBox(role) - lv_font_get_line_height(ui::Font(role)), 0);
     lv_obj_set_style_text_color(words, ui::Level(dt::kColorTextPrimary), 0);
@@ -117,7 +130,7 @@ lv_obj_t *MakeRow(lv_obj_t *parent, const char *text, bool chosen)
     lv_obj_set_width(words, WordsWidth());
     ui::FitLineBox(words, role);
     if (chosen) {
-        // The check alone marks the chosen option (DESIGN → Exceptions); the `band` fill and the bold words mark it too, so it is
+        // The check alone marks the chosen option (DESIGN → Exceptions); the `band` fill marks it too, so it is
         // never the only sign.
         lv_obj_t *check = lv_image_create(row);
         lv_image_set_src(check, &widgets_mark_glyph_fact_check);
@@ -229,8 +242,10 @@ void OpenSelectSheet(Dropdown *dropdown)
 
     const ListView view = MakeListView(column, rows, dt::kSpacingTarget);
     std::vector<lv_obj_t *> option_rows;
+    const ui::Type role = FieldRole(dropdown);
     for (int i = 0; i < dropdown->count; ++i) {
-        option_rows.push_back(MakeRow(view.root, dropdown->options[i], i == dropdown->selected));  // no row is the chosen one when none is
+        // no row is the chosen one when none is
+        option_rows.push_back(MakeRow(view.root, dropdown->options[i], i == dropdown->selected, role));
     }
     UpdateListView(view);
 

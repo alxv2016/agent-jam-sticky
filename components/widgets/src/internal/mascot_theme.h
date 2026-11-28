@@ -31,7 +31,7 @@ inline constexpr int32_t kMascotJumpRise = 2 * kMascotCell;
 inline constexpr int32_t kMascotHeadroom = 5 * kMascotCell / 2;
 static_assert(kMascotJumpRise <= kMascotHeadroom, "the jump rises past the room above the mascot");
 // The idle's skip trips now and then, anywhere on its band; the round glass's trip only homeward is not this glass's.
-inline constexpr bool kMascotTrips = true;
+inline constexpr bool kMascotTrips = false;  // the sweep on the glass leaves no room for the trip's reach (mascot.cpp THE ROUTE ON THE GLASS)
 inline constexpr bool kMascotTripsHomeward = false;
 
 inline constexpr int32_t kScreenWidth = dt::kSpacingContent + 2 * dt::kSpacingEdge;  // 480
@@ -56,13 +56,17 @@ inline constexpr uint32_t kMascotFaceplantMs = 4452;
 inline constexpr uint32_t kMascotFinishMs = 5602;
 inline constexpr uint32_t kMascotCelebrateMs = 2143;
 inline constexpr uint32_t kMascotIdleMs = kMascotIdleCycleMs;  // mascot.h: a page that plays one cycle reads it there
-inline constexpr uint32_t kMascotWalkMs = 11300;     // the deck's 13,700, its route fewer of this cell's steps
+inline constexpr uint32_t kMascotWalkMs = 8300;      // the sweep on the glass: to a wall, across, home, two turns
 inline constexpr uint32_t kMascotLookMs = kMascotLookCycleMs;
-inline constexpr uint32_t kMascotSkipMs = 7370;      // the deck's 9,270, likewise
-inline constexpr uint32_t kMascotSkipTripMs = 10660;  // the deck's 12,560, likewise
+inline constexpr uint32_t kMascotSkipMs = 6230;      // likewise
+inline constexpr uint32_t kMascotSkipTripMs = 9520;   // the skip's and the trip's 3290 ms, drawn only where the glass has room
 inline constexpr uint32_t kMascotSpinMs = 1800;
 inline constexpr uint32_t kMascotDustMs = 1700;
 inline constexpr uint32_t kMascotWaveMs = 5400;
+
+// The cell over which the fade's dither dot grows a glass pixel: 2 x 2 at home's 24 px cell, one pixel on the needs-you avatars' 6 px — the
+// person's choice on the glass over 4 x (DESIGN → Colors → The mascot's greys; the person, 2026-11-28).
+inline constexpr int32_t kMascotFadeDotCell = dt::kSpacingMascotCell / 2;
 
 // --- The colours: DESIGN → Colors → The mascot's greys, each a fill so a partial refresh draws its dither -------------
 

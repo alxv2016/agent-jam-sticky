@@ -206,7 +206,7 @@ protected:
             body += kCutNotice;
         }
         view_ = widgets::MakeTextView(holder, lines, body.c_str());
-        deny_ = widgets::MakeButton(page_, "Deny", widgets::ButtonVariant::kTonal, kHalfW);
+        deny_ = widgets::MakeButton(page_, "Deny", widgets::ButtonVariant::kOutline, kHalfW);  // the supporting action: the outline (DESIGN → Button)
         lv_obj_set_pos(deny_, dt::kSpacingEdge, kAnswersTop);
         lv_obj_add_event_cb(deny_, OnDeny, LV_EVENT_CLICKED, this);
         allow_ = widgets::MakeButton(page_, "Allow", widgets::ButtonVariant::kAction, kHalfW);

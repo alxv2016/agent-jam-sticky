@@ -129,6 +129,25 @@ public:
         return err;
     }
 
+    // The partial waveform over the pixels set in `touched`: the frame the controller holds as old says each was the opposite colour, so
+    // the OTP's partial drives it the whole way to its colour in `frame`, with no flash; the rest is left alone.
+    esp_err_t Settle(const uint8_t *frame, const uint8_t *touched) override
+    {
+        if (!partial_ready_) {
+            return Refresh(Mode::kFull, frame);
+        }
+        for (size_t i = 0; i < epaper::kMonoBytes; ++i) {
+            previous_[i] = static_cast<uint8_t>(frame[i] ^ touched[i]);
+        }
+        timing_ = {};
+        const esp_err_t err = Draw(Mode::kPartial, frame);
+        if (err != ESP_OK) {
+            initialized_ = false;
+            partial_ready_ = false;
+        }
+        return err;
+    }
+
     // The controller stays powered between refreshes: its power-off (0x02) lets black fade within seconds on the
     // glass, as Seeed's driver does too, whatever PSR's ground ties are set to. Deep sleep powers it off
     // (STICKY_EPAPER_WAVEFORMS §3.1, §6).

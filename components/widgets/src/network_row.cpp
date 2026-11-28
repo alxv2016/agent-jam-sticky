@@ -28,11 +28,11 @@ lv_obj_t *Mark(lv_obj_t *parent, const lv_image_dsc_t *glyph, lv_color_t colour)
     return image;
 }
 
-// A `caption-regular` fact — bold name over regular facts, as the question's cards (the person, 2026-11-26) — `text-secondary` at rest, `text-on-fill` on the inverted row and `text-primary` on the card. Its
+// A `caption` fact — the deck's semibold, never the regular weight, which read as another pixel font (the person, 2026-11-28) — `text-secondary` at rest, `text-on-fill` on the inverted row and `text-primary` on the card. Its
 // colour is its own: the row's states do not reach a label that has one.
 lv_obj_t *Word(lv_obj_t *parent, const char *text, bool inverted, bool card)
 {
-    lv_obj_t *word = detail::Line(parent, ui::Type::kCaptionRegular, text, !inverted && !card);
+    lv_obj_t *word = detail::Line(parent, ui::Type::kCaption, text, !inverted && !card);
     if (inverted) {
         lv_obj_set_style_text_color(word, ui::Level(dt::kColorTextOnFill), 0);
     }
