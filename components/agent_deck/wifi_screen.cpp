@@ -265,6 +265,9 @@ private:
         case model::WifiFailure::kNoAnswer:
             says = {"No answer", "Your Mac did not answer in time.", nullptr, widgets::StatusMark::kLinkOff};
             break;
+        case model::WifiFailure::kNotPaired:
+            says = {"Pairing failed", "Your Mac's bridge did not confirm in time.", nullptr, widgets::StatusMark::kLinkOff};
+            break;
         }
         const char *cable = w.rejoin ? nullptr : CableWords(true);
         const char *line = w.rejoin && says.rejoin != nullptr ? says.rejoin : cable != nullptr ? cable : says.line;
@@ -281,6 +284,20 @@ private:
         } else {
             primary_ = r;
         }
+    }
+
+    // Pairing: step 3 of 3, the bridge keeping the pairing, then Cancel — the page's draft `pairing_draft.html`, the person's yes,
+    // 2026-11-27 (STICKY_AGENT_DECK §4.8). The line is the agent deck's, shortened to stand on one line.
+    void BuildPairing()
+    {
+        Heading("Wi-Fi", nullptr);
+        lv_obj_t *col = Middle();
+        Words(col, Type::kCaption, "Step 3 of 3");
+        MarginTop(Step(col, Type::kTitle, "Pairing bridge", widgets::MarqueeKey(kScopeWifi, 0, 1)), dt::kSpacingXs);
+        MarginTop(Quiet(col, "Your Mac keeps the pairing."), dt::kSpacingXs);
+        StepBar(col, 2, widgets::StepState::kRunning, dt::kSpacingLg);
+        CentreMiddle(col);
+        primary_ = Centred("Cancel", ButtonVariant::kOutline, OnCancel);
     }
 
     // Joining: step 2 of 3, the network's name, then Cancel.
@@ -317,6 +334,7 @@ private:
         case WifiStage::kSaved: BuildSaved(); break;
         case WifiStage::kAsking: BuildAsking(); break;
         case WifiStage::kFailed: BuildFailed(w); break;
+        case WifiStage::kPairing: BuildPairing(); break;
         case WifiStage::kPaired: {
             Heading("Wi-Fi", nullptr);
             lv_obj_t *col = Middle();
@@ -414,6 +432,7 @@ private:
         case WifiStage::kAsking:
         case WifiStage::kChoosing:
         case WifiStage::kJoining:
+        case WifiStage::kPairing:
         case WifiStage::kFailed:
             model::AskWifi(WifiAsk::kCancel);
             break;

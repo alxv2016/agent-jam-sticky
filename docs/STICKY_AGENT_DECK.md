@@ -17,7 +17,7 @@ How the agent deck's screens are built on the Sticky. It covers the model and th
 | 9 | [Open items](#9-open-items) | What the person or the next stage settles |
 | 10 | [The link](#10-the-link) | The bridge's records in and the answers out on the cable: the line, the protocol, the role, the lost link, the mock |
 | 11 | [The battery, the settings kept and the clock](#11-the-battery-the-settings-kept-and-the-clock) | The gauge read, the settings in NVS, the RTC in UTC and the time zone, setting the time |
-| 12 | [Wi-Fi](#12-wi-fi) | Joining the Mac's network from the deck on the cable, the network kept and rejoined, the joined page's facts, SNTP, the constants |
+| 12 | [Wi-Fi](#12-wi-fi) | Joining the Mac's network from the deck on the cable, the network kept and rejoined, the joined page's facts, SNTP, the constants; the pairing and the link over Wi-Fi |
 
 ---
 
@@ -41,7 +41,7 @@ flowchart LR
 | File | Holds |
 | --- | --- |
 | `agent_deck.cpp` | `Install()`: claims home (`app_hooks::ClaimHome`), registers the routes and the deck's sounds in a `kBoardUp` step, and starts the link and the radio in `kReady` steps: the queue off the cable's reader task and its drain on LVGL's (§10.1), then Wi-Fi (§12) |
-| `deck_wifi.h`, `.cpp` | The Wi-Fi page on the real radio: the page's asks, the bridge's Wi-Fi records and `components/wifi_station`, the network kept and rejoined, SNTP (§12) |
+| `deck_wifi.h`, `.cpp` | The Wi-Fi page on the real radio: the page's asks, the bridge's Wi-Fi records and `components/wifi_station`, the network kept and rejoined, SNTP; the pairing, and `components/net_server` started and stopped with the network (§12) |
 | `deck_store.h`, `.cpp` | The settings kept in NVS and the time zone's TZ (§11) |
 | `deck_link.h`, `.cpp` | The link to the bridge: the line's framing and CRC, the hello, each record into the model, the answers out and their resends, the lost link (§10) |
 | `deck_model.h`, `.cpp` | The records, the queue, the observers, the settings, the battery, the Wi-Fi record and its asks, the standby page's state |
@@ -158,7 +158,7 @@ When the question and its cards run past the room they turn by page together, wh
 
 ### 4.8 The Wi-Fi page
 
-**`Wi-Fi` in `title` and one of the record's eight stages, or `Wi-Fi off` while the settings' switch is off, drawn from the model's Wi-Fi record; every button asks the radio (`model::AskWifi`, §12) and the page changes when the answer is written (`SetWifi`).** The foot's Wi-Fi icon and the settings' network row open it (`deck.wifi`). A change of stage, of the switch, of the link or of the cable builds the page again, and the control the stage offers rings as it appears. The words are the agent deck's (AGENT_DECK 4.9); the stages the real radio added — the Mac asked, a network saved, the failures, Connect without the bridge — are the person's yes on the draft `wifi3a_draft.html`, 2026-11-27, rendered by this page's code on the host; the table below holds what it showed.
+**`Wi-Fi` in `title` and one of the record's nine stages, or `Wi-Fi off` while the settings' switch is off, drawn from the model's Wi-Fi record; every button asks the radio (`model::AskWifi`, §12) and the page changes when the answer is written (`SetWifi`).** The foot's Wi-Fi icon and the settings' network row open it (`deck.wifi`). A change of stage, of the switch, of the link or of the cable builds the page again, and the control the stage offers rings as it appears. The words are the agent deck's (AGENT_DECK 4.9); the stages the real radio added — the Mac asked, a network saved, the failures, Connect without the bridge — are the person's yes on the draft `wifi3a_draft.html`, 2026-11-27, rendered by this page's code on the host; the table below holds what it showed.
 
 | Stage | Content | Buttons |
 | --- | --- | --- |
@@ -169,10 +169,11 @@ When the question and its cards run past the room they turn by page together, wh
 | Check your Mac | `Step 1 of 3`, `Check your Mac` in `title`, `Type your Mac password into its prompt.` in quiet words, wrapping, the step bar with the first step running, centred on the glass's height | Cancel, centred |
 | Networks | `Networks` and `Pick the Mac's network` in quiet words, the Mac's networks strongest first, four a page, each a card at rest, the one being joined the chosen inversion | Cancel \| Scan |
 | Joining | `Step 2 of 3`, `Joining <network>` (stepping when the name is long, §4.11), the step bar (one done, one running), centred on the glass's height; a saved network's rejoin too | Cancel, centred |
-| A step failed | The stacked status and the step bar, the failed step hollow. The Mac's step: `Network not found` — `Your Mac's network is out of reach or 5 GHz.`; `Cancelled on Mac` — `The prompt on your Mac was closed.`; `No saved password` — `Your Mac keeps no password for it.`; `No answer` — `Your Mac did not answer in time.`. The network's step: `Wrong password` — `The network refused your Mac's password.`; `Network not found`. A saved network's own join says `The network refused the saved password.` and `The saved network is out of reach or 5 GHz.`. The Wi-Fi mark for the network's failures, link-off for the Mac's; without the bridge on the cable, link-off and `Plug the deck into your Mac to retry.` or `Start the bridge on your Mac to retry.` | Cancel \| Retry, on Retry; without the bridge Retry disabled and Cancel focused — but a saved network's own join needs neither the Mac nor the cable |
-| Paired | The check, `Bridge paired`, the three steps done; only the mock reaches it until the pairing comes (§9) | Done, centred |
+| Pairing bridge | `Step 3 of 3`, `Pairing bridge` in `title`, `Your Mac keeps the pairing.` in quiet words, the step bar (two done, one running), centred on the glass's height — the person's yes on the draft `pairing_draft.html`, 2026-11-27; the line is the agent deck's, shortened to stand on one line (§12.6) | Cancel, centred |
+| A step failed | The stacked status and the step bar, the failed step hollow. The Mac's step: `Network not found` — `Your Mac's network is out of reach or 5 GHz.`; `Cancelled on Mac` — `The prompt on your Mac was closed.`; `No saved password` — `Your Mac keeps no password for it.`; `No answer` — `Your Mac did not answer in time.`. The network's step: `Wrong password` — `The network refused your Mac's password.`; `Network not found`. The bridge's step: `Pairing failed` — `Your Mac's bridge did not confirm in time.`, the deck still joined (§12.6). A saved network's own join says `The network refused the saved password.` and `The saved network is out of reach or 5 GHz.`. The Wi-Fi mark for the network's failures, link-off for the Mac's; without the bridge on the cable, link-off and `Plug the deck into your Mac to retry.` or `Start the bridge on your Mac to retry.` | Cancel \| Retry, on Retry; without the bridge Retry disabled and Cancel focused — but a saved network's own join needs neither the Mac nor the cable |
+| Paired | The check, `Bridge paired`, `Your Mac reaches the deck over Wi-Fi now.`, the three steps done; held until Done | Done, centred |
 
-Holding OK is the stage's Cancel or Done where it has one, else back. The step bar does not creep: nothing on the page animates. **The mock's radio and Mac** answer a tick after each ask. Connect asks the Mac for 3 s, then brings four networks; Scan brings them at once. A pick joins for 3 s and pairs. The first join of `Studio-Upstairs-Guest-5G` is refused (wrong password) and its Retry pairs. Done joins the picked network with the facts of the day. Disconnect and Cancel leave it saved, and Connect then rejoins it for 3 s, with no pairing; Forget leaves nothing saved. The deck starts joined to Studio.
+Holding OK is the stage's Cancel or Done where it has one, else back. The step bar does not creep: nothing on the page animates. **The mock's radio and Mac** answer a tick after each ask. Connect asks the Mac for 3 s, then brings four networks; Scan brings them at once. A pick joins for 3 s, pairs for 2 s (step 3) and is paired. The first join of `Studio-Upstairs-Guest-5G` is refused (wrong password) and its Retry pairs. Done joins the picked network with the facts of the day. Disconnect and Cancel leave it saved, and Connect then rejoins it for 3 s, with no pairing; Forget leaves nothing saved. The deck starts joined to Studio.
 
 ### 4.9 Standby
 
@@ -349,7 +350,7 @@ The deck's home is the root; the hardware test is `hw.home`, which the console's
 
 | Item | Status | Unblocked by |
 | --- | --- | --- |
-| The pairing, the TLS session over Wi-Fi and the Mac finding the deck by mDNS: until then the bridge's key is dropped, the page skips the pairing step, and the bridge reaches the deck only on the cable | Open | Phase 3b |
+| The pairing and the link over Wi-Fi (§12.6, §12.7) on a V1.0, and the handshake's own time on the Sticky | Open | A pairing on a V1.0; the server's log of a handshake |
 | Auto sleep is kept but nothing follows it: the glass does not sleep by it | Open | The logic port's sleep stage, and the person on how the deck sleeps |
 
 ---
@@ -377,7 +378,7 @@ flowchart LR
 
 ### 10.2 The hello and the deck's role
 
-- **The hello says who the deck is** — version 5, its id (the Wi-Fi MAC's last two bytes in hex), the board `sticky`, the link `usb` and the 16 KB body it takes. It goes out at boot, when the link is lost, and when the bridge says hello.
+- **The hello says who the deck is** — version 5, its id (the Wi-Fi MAC's last two bytes in hex), the board `sticky`, the link — `usb`, or `wifi` while it goes on a session over Wi-Fi (§12.7) — and the 16 KB body it takes. It goes out at boot, when the link is lost, and when the bridge says hello.
 - **The bridge's hello holds the connected cue** — `model::BridgeHello` marks the deck's role pending; a `reset` (the snapshot's first line) makes it the active deck and announces the link (`kLinkAnnounced`, `sound.link-up`), a `standby` keeps it silent on the standby page. With no hello pending, a link that comes up is announced at once.
 - **The snapshot's first second is quiet** — the bridge sends everything again after a `reset`, so an agent starting within `rules::kSnapshotQuietMs`, 1 s, of the link coming up or of any `reset` makes no `sound.agent-start`. With the link down, an agent record makes none either: the bridge's first line after boot or a lost link is its snapshot's `reset`.
 
@@ -412,7 +413,8 @@ them and starts the battery's timer. The clock's place is empty until the time i
 ### 11.2 The settings kept
 
 - **Sound, Invert screen, Auto sleep, the time zone and the Wi-Fi switch are kept, a byte each, in NVS namespace `deck`** — keys
-  `sound`, `invert`, `auto_sleep`, `time_zone` and `wifi` (`deck_store.cpp`). Invert screen reaches the display before the first
+  `sound`, `invert`, `auto_sleep`, `time_zone` and `wifi` (`deck_store.cpp`). The pairing's key and the server's identity share the
+  namespace, `pair_key`, `tls_key` and `tls_cert` (§12.6, §12.7). Invert screen reaches the display before the first
   frame, so the deck starts as it was left. The network kept shares the namespace, `wifi_name` and `wifi_pass`
   (§12.1).
 - **A change is written `store::kSaveDelayMs`, 1 s, after the last one** — a run of presses is one flash write. The write runs on
@@ -447,7 +449,7 @@ them and starts the battery's timer. The clock's place is empty until the time i
 **Connect on the Wi-Fi page asks the Mac for its network over the cable; the deck joins it, keeps it in NVS and rejoins it by
 itself.** Once it is joined, SNTP sets the clock. `deck_wifi.cpp` ties the page's asks, the bridge's Wi-Fi records (§10) and the radio
 (`components/wifi_station`) together on LVGL's task, and writes the model's Wi-Fi record the page draws (§4.8). It is the original
-agent deck's `wifi_join` without the pairing, which comes with the link over Wi-Fi (§7, §9). The bridge on the Mac answers these records
+agent deck's `wifi_join`, the pairing with it (§12.6). The bridge on the Mac answers these records
 already, for any deck.
 
 ```mermaid
@@ -475,10 +477,10 @@ sequenceDiagram
   `wifi_pick`), `wifi` (the network and its password) or `wifi_error` (`cancelled`, `no_password`, `not_in_reach`).
 - **Connect asks only with the bridge on the cable** — the page offers it only then, and the bridge answers a `wifi_join` only from
   the cable, so nothing on the network can make it read the Keychain.
-- **The bridge's `wifi` carries the pairing's key**, which the deck drops until the pairing comes (§9). The line, the parse tree's
+- **The bridge's `wifi` carries the pairing's key**, kept with the network once joined (§12.6). The line, the parse tree's
   password and key, and the reply are wiped once read (§10.1).
 - **A network from the bridge is kept once the network gives the deck an address** — `wifi_name` and `wifi_pass` in NVS namespace
-  `deck`, unencrypted (§7). Forget erases both. A network the flash will not keep is joined for now and never asked for again — not
+  `deck`, unencrypted (§7), with the pairing's key (§12.6). Forget erases all three. A network the flash will not keep is joined for now and never asked for again — not
   when it is lost, after Disconnect or after a restart — and a Forget the flash refuses leaves the network shown saved.
 - **A network kept is joined from the deck alone, the Mac not asked** — at boot with the switch on, as the switch goes on, every
   `kRejoinMs` while it is lost, and by Connect on the saved page. Disconnect leaves it, kept; Cancel rests the page on it; the switch
@@ -534,4 +536,74 @@ sequenceDiagram
 - **On the V2.0 it works** (the person, 2026-11-27): Connect through the Mac's prompt, the joined page, SNTP setting the clock and
   the RTC, a restart rejoining by itself, Disconnect to the saved page and Connect from it, Cancel while joining, and Forget. The
   radio up leaves 75.6 KB of internal RAM free at boot and 69.4 KB joined, its largest block 31.7 KB. Not yet seen on a V1.0.
+
+### 12.6 The pairing
+
+**A join the bridge gave on the cable brings the pairing's key; joined with it, the deck serves the bridge over Wi-Fi (§12.7), tells
+it where on the cable, and the page shows step 3 until the bridge says it kept the pairing.** It is the agent deck's own, its protocol
+unchanged, so the bridge on the Mac needs nothing new; the bridge's design doc is the protocol's home. `deck_wifi.cpp` runs it.
+
+```mermaid
+sequenceDiagram
+  participant D as Deck
+  participant B as Bridge
+  D->>B: wifi_join (cable)
+  B->>D: wifi: the name, the password, a new key (cable)
+  D->>D: joins, keeps name, password and key; serves TLS, announces mDNS
+  D->>B: wifi_status: id, host, address, port, fingerprint (cable)
+  B->>B: keeps key and fingerprint in the Keychain
+  B->>D: wifi_paired (cable)
+  Note over D: Bridge paired
+  B->>D: TLS to port 8443, the certificate pinned
+  D->>B: agentdeck-challenge <nonce>
+  B->>D: agentdeck-answer <HMAC-SHA256 of the nonce under the key>
+  D->>B: agentdeck-ok, then @deck lines both ways
+```
+
+- **The key is the pairing's shared secret, not a TLS key** — 32 random bytes from the bridge in 64 lowercase hex digits, new with
+  every network it sends, taken whole or not at all (`link::kPairKeyChars`). It is kept as `pair_key` beside the network and wiped
+  from RAM once kept. A join without a key leaves a pairing kept before.
+- **Step 3 waits for the bridge's word** — the page shows `Pairing bridge` (§4.8) until `wifi_paired`, or until a session answers
+  the challenge, which an older bridge that never says `wifi_paired` still does. Past `kJoinMs`, 20 s, it shows `Pairing failed`,
+  the deck still joined. Retry sends `wifi_status` on the cable again and waits again, the Mac not asked; Cancel leaves the network,
+  saved. `Bridge paired` holds until Done.
+- **Only a paired deck serves** — the server starts once joined with a key kept, again each time the network comes back, and is
+  started again every `kRejoinMs` while joined if it ended; it stops when the network goes, on Disconnect, Forget and the switch.
+  Forget erases the key with the network and keeps the certificate, so a new pairing pins the same one.
+- **The tests** — `deck_wifi_lvgl_test.cpp` drives the pairing over a stand-in server (`tests/host/stubs/net_server_fake.cpp`)
+  `[HOST]`. It checks the key kept and given to the server, `wifi_status` on the cable and step 3. It checks `Bridge paired` by the
+  bridge's word and by a session, its failure and Retry, the server stopped and started again with the network, Forget, and `use`
+  raised.
+  `deck_screens_lvgl_test.cpp` checks the page's two new states. The handshake itself, mDNS and the cable handing over to Wi-Fi are
+  the board's (§9).
+
+### 12.7 The session over Wi-Fi, mDNS and the cable
+
+**Joined and paired, the deck serves the bridge over TLS on port 8443, announced on mDNS as `agentdeck-<id>._agentdeck._tcp`. The
+same `@deck` lines run over the session as over the cable, and the cable wins while the bridge is on it.** `components/net_server` is
+the agent deck's `net_server`, ported unchanged but for its names; `agent_deck.cpp` carries the session's lines.
+
+- **The deck is the TLS server and signs its own certificate** — an ECDSA P-256 key and a self-signed certificate (`CN=agentdeck`),
+  made once and kept in NVS as `tls_key` and `tls_cert`; the bridge pins the certificate's SHA-256 and trusts no CA. TLS 1.2, one
+  session at a time. A session's lines reach the deck only after its challenge is answered with the key, within 5 s
+  (`net_server::kAuthMs`); a wrong or late answer closes it.
+- **mDNS** — the host `agentdeck-<id>.local` (the Wi-Fi MAC's last two bytes, as the hello's `id`), the service `_agentdeck._tcp` on
+  8443, its instance the host's name, and one TXT item, `use=<n>`. The standby page's Connect pressed with no link up raises `use`, and
+  the bridge's browse takes the change as the deck asking to be active. It counts from 0 at boot. An unpaired deck runs no mDNS.
+- **The cable wins** — the bridge counts as on the cable while one of its lines came there within 5 s (the CH343P shows a USB host
+  for any computer, so only the bridge's own lines show it). A line goes out, and the hello names its link, on the cable while the
+  bridge is on it and has spoken there since the session came up; else on the session, while one is up; else on the cable
+  (`agent_deck.cpp` `OnCable`). Over Wi-Fi only `@deck` lines are taken; the console shares the cable alone.
+- **The Wi-Fi page's Bridge row** says `Wi-Fi` while a session is up, `Cable` while the bridge is heard, else `None`.
+- **Memory** — `sdkconfig.defaults` adds mbedTLS's certificate writer and its dynamic buffers, freed after the handshake, as the
+  agent deck sets them: with static buffers its handshake failed for want of internal RAM. The server's task has an 8 KB stack in
+  internal RAM, since it reads NVS; a session's decrypted lines, up to 50 KB, wait in PSRAM and are wiped once taken.
+- **What the agent deck measured, on its own board** — the 8 KB stack held through 117 handshakes, each 0.5 to 2.6 s (median
+  0.8 s), TLS 1.2 with `ECDHE-ECDSA-AES256-GCM-SHA384`; the certificate is 302 B of DER. Its signing, slowed to 40 MHz by light
+  sleep, would overrun the 5 s handshake, so the server holds the CPU at full speed for the handshake and the challenge — a lock
+  that does nothing here, where power management is off. The handshake's times are not yet measured on the Sticky (§9).
+- **On the V2.0 it works** (the person, 2026-11-27): a pairing on the cable, the bridge reaching the deck over Wi-Fi once the cable
+  is out, the cable put back taking the link again, and a pairing made again after Forget. The deck joined with 63,399 B of internal
+  RAM free, its largest block 31,744 B, and a TLS 1.2 session from the Mac reached the challenge. A bridge whose process has lost
+  its local network fails every connect with `No route to host` while the deck answers; restarting the bridge restores it.
 

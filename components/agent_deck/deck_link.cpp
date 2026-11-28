@@ -41,6 +41,14 @@ struct State {
 
 State s_link;
 char s_hello[kMaxShortOut] = {};
+char s_id[kMaxHelloField + 1] = {};     // who the deck is, kept so the hello can name another link
+char s_board[kMaxHelloField + 1] = {};
+
+void MakeHello(const char *link)
+{
+    std::snprintf(s_hello, sizeof(s_hello), R"({"type":"hello","version":%d,"id":"%s","board":"%s","link":"%s","body":%u})", kHelloVersion,
+                  s_id, s_board, link, static_cast<unsigned>(model::kBodyBytes));
+}
 WifiFn s_wifi_listener = nullptr;
 
 bool SendJson(const char *json)
@@ -404,8 +412,9 @@ bool Init(SendFn send, const Hello &who)
     if (!Plain(who.id) || !Plain(who.board) || !Plain(who.link)) {
         return false;
     }
-    std::snprintf(s_hello, sizeof(s_hello), R"({"type":"hello","version":%d,"id":"%s","board":"%s","link":"%s","body":%u})", kHelloVersion,
-                  who.id, who.board, who.link, static_cast<unsigned>(model::kBodyBytes));
+    std::snprintf(s_id, sizeof(s_id), "%s", who.id);
+    std::snprintf(s_board, sizeof(s_board), "%s", who.board);
+    MakeHello(who.link);
     if (s_link.timer != nullptr) {
         lv_timer_delete(s_link.timer);
     }
@@ -490,6 +499,15 @@ bool Up()
     return s_link.up;
 }
 
+bool SetLink(const char *link)
+{
+    if (s_id[0] == '\0' || !Plain(link)) {
+        return false;
+    }
+    MakeHello(link);
+    return true;
+}
+
 void SetWifiListener(WifiFn listener)
 {
     s_wifi_listener = listener;
@@ -510,6 +528,18 @@ bool WifiJoin(const char *const *names, const int8_t *rssi, const bool *secure, 
         cJSON_AddItemToArray(n, cJSON_CreateString(names[i]));
         cJSON_AddItemToArray(s, cJSON_CreateNumber(rssi[i]));
         cJSON_AddItemToArray(k, cJSON_CreateBool(secure[i]));
+    }
+    return SendRecord(r);
+}
+
+bool WifiStatus(const WifiPlace &place)
+{
+    cJSON *r = cJSON_CreateObject();
+    if (r == nullptr || cJSON_AddStringToObject(r, "type", "wifi_status") == nullptr || cJSON_AddStringToObject(r, "id", place.id) == nullptr ||
+        cJSON_AddStringToObject(r, "host", place.host) == nullptr || cJSON_AddStringToObject(r, "address", place.address) == nullptr ||
+        cJSON_AddNumberToObject(r, "port", place.port) == nullptr || cJSON_AddStringToObject(r, "fingerprint", place.fingerprint) == nullptr) {
+        cJSON_Delete(r);
+        return false;
     }
     return SendRecord(r);
 }

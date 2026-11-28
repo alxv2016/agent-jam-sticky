@@ -238,12 +238,13 @@ enum class WifiStage : uint8_t {
     kChoosing,   // the Mac's networks, to pick one
     kJoining,    // step 2 of 3
     kFailed,     // a step failed: `failure` says which, `failed_step` where
+    kPairing,    // step 3 of 3: the bridge keeping the pairing (STICKY_AGENT_DECK §12.6)
     kPaired,     // the third step done: Done
     kJoined,     // the network and its facts
 };
 // Why a step failed (STICKY_AGENT_DECK §4.8): the Mac's step — none of its networks in reach, its prompt closed, no password kept, no answer — or the
-// network's — out of reach, or its password refused.
-enum class WifiFailure : uint8_t { kNotInReach, kPromptCancelled, kNoPassword, kWrongPassword, kNoAnswer };
+// network's — out of reach, or its password refused — or the bridge's: no word that it kept the pairing.
+enum class WifiFailure : uint8_t { kNotInReach, kPromptCancelled, kNoPassword, kWrongPassword, kNoAnswer, kNotPaired };
 struct Network {
     char name[kSsidChars + 1] = {};
     bool locked = false;
@@ -256,7 +257,7 @@ struct Fact {
 struct Wifi {
     WifiStage stage = WifiStage::kNotJoined;
     WifiFailure failure = WifiFailure::kWrongPassword;
-    int failed_step = 1;  // the step bar's failed segment: 0 the Mac, 1 the network
+    int failed_step = 1;  // the step bar's failed segment: 0 the Mac, 1 the network, 2 the bridge's pairing
     bool rejoin = false;  // a saved network's own join failed: its Retry needs no Mac, so no cable
     Network network;  // the one joined, being joined, paired or failed
     std::array<Network, kMaxNetworks> networks{};

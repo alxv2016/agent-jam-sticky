@@ -1,0 +1,5 @@
+dependencies:
+  idf: ">=6.1"
+  # The deck's name on the network, agentdeck-<id>.local, and its service (STICKY_AGENT_DECK §12.7). Held at 1.14, as the agent deck
+  # holds it: 1.15.0's mdns_receive.c failed a -Werror=stringop-truncation build there.
+  espressif/mdns: "~1.14.1"

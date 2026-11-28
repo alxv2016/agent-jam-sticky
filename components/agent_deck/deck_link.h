@@ -60,9 +60,13 @@ bool Use();
 
 // Whether the bridge has been heard within kLostMs.
 bool Up();
+// The link the hello names from now on: "usb" or "wifi", as the line it answers came (STICKY_AGENT_DECK §12.7). False when it breaks the
+// hello's field rule, or before Init.
+bool SetLink(const char *link);
 
 // THE WI-FI RECORDS (STICKY_AGENT_DECK §12): the deck asks the bridge, on the cable, for the network the Mac is on. Out: "wifi_join"
-// (the deck's scan: names, signals, whether each asks a password) and "wifi_pick" (the network picked on the page). In, to the
+// (the deck's scan: names, signals, whether each asks a password), "wifi_pick" (the network picked on the page) and "wifi_status" (where
+// the deck serves, below). In, to the
 // listener: "wifi_choose" (several networks both know), "wifi" (the network, its password and the pairing's shared key),
 // "wifi_paired" (the bridge kept the pairing) and "wifi_error" (why not). The password and the key are held only as long as the
 // listener's call, and wiped as it returns; nothing here logs a record.
@@ -88,6 +92,16 @@ void SetWifiListener(WifiFn listener);
 bool WifiJoin(const char *const *names, const int8_t *rssi, const bool *secure, size_t count);
 // The network picked from a wifi_choose. False when it could not be sent.
 bool WifiPick(const char *name);
+// "wifi_status": where the deck serves the bridge over Wi-Fi, for it to keep with the pairing's key and pin the certificate — sent on
+// the cable as the server listens, and again on a pairing's Retry (STICKY_AGENT_DECK §12.6). False when it could not be sent.
+struct WifiPlace {
+    const char *id;           // the hello's
+    const char *host;         // "agentdeck-<id>.local"
+    const char *address;      // the station's IPv4
+    uint16_t port;
+    const char *fingerprint;  // the certificate's SHA-256, 64 hex digits
+};
+bool WifiStatus(const WifiPlace &place);
 
 // The CRC-32 the line carries (IEEE 802.3, as Python's zlib.crc32).
 uint32_t Crc32(const char *data, size_t len);

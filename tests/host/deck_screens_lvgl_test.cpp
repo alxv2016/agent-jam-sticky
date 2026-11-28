@@ -6,7 +6,7 @@
 // in place, and its timed leave; each route's factory as its screen's header declares it, the closed page and the clock built by
 // themselves, and a page's mascot voice (STICKY_AGENT_DECK §4, §5). DECK_DUMP=<dir> writes each frame as the glass reads it, for a look.
 // run.sh builds LVGL's sources from managed_components once, into build/host/lvgl, and the sources named below.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/mascot_voice/mascot_voice.cpp components/agent_deck/*.cpp components/agent_deck/logo.c tests/host/stubs/wifi_station_fake.cpp managed_components/espressif__cjson/cJSON/cJSON.c
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/mascot_voice/mascot_voice.cpp components/agent_deck/*.cpp components/agent_deck/logo.c tests/host/stubs/wifi_station_fake.cpp tests/host/stubs/net_server_fake.cpp managed_components/espressif__cjson/cJSON/cJSON.c
 // Build and run: bash tests/host/run.sh deck_screens
 
 #include <algorithm>
@@ -2190,6 +2190,26 @@ void TestWifiJoining()
     lv_obj_send_event(Button("Retry"), LV_EVENT_CLICKED, nullptr);
     Check(s_asked.ask == model::WifiAsk::kRetry, "Retry asks the link");
 
+    // Step 3: the bridge keeping the pairing — the draft `pairing_draft.html`, the person's yes, 2026-11-27.
+    model::SetWifi(WifiRecord(model::WifiStage::kPairing));
+    Settle();
+    Dump("wifi_pairing");
+    Check(Text("Step 3 of 3") != nullptr && Text("Pairing bridge") != nullptr && Text("Your Mac keeps the pairing.") != nullptr, "pairing: step 3 of 3");
+    CheckCentred(Text("Step 3 of 3"), Text("Your Mac keeps the pairing."), "pairing");
+    Check(Focused() == Button("Cancel") && Y(Button("Cancel")) == L::kAnswersTop, "Cancel at 704, focused");
+    s_asked = {};
+    Check(router::Escape() && s_asked.ask == model::WifiAsk::kCancel && router::Depth() == 2, "holding OK cancels the pairing, it does not leave");
+    {
+        model::Wifi f = WifiRecord(model::WifiStage::kFailed);
+        f.failure = model::WifiFailure::kNotPaired;
+        f.failed_step = 2;
+        model::SetWifi(f);
+        Settle();
+        Dump("wifi_pair_failed");
+        Check(Text("Pairing failed") != nullptr && Text("Your Mac's bridge did not confirm in time.") != nullptr, "pairing failed: the status says so");
+        Check(Focused() == Button("Retry"), "Cancel | Retry, on Retry, with the bridge on the cable");
+    }
+
     model::SetWifi(WifiRecord(model::WifiStage::kPaired));
     Settle();
     Dump("wifi_paired");
@@ -2467,6 +2487,8 @@ void TestSwipeWaiting()
     Home();
 }
 
+void TestWifiMockForget();
+
 void TestWifiMock()
 {
     std::printf("the Wi-Fi mock\n");
@@ -2507,11 +2529,19 @@ void TestWifiMock()
     Advance(300);
     Check(Text("Step 2 of 3") != nullptr, "Retry joins again");
     Advance(3200);
+    Check(Text("Step 3 of 3") != nullptr && Text("Pairing bridge") != nullptr, "joined: the bridge's pairing, step 3 of 3");
+    Advance(2200);
     Check(Text("Bridge paired") != nullptr, "and the retry pairs");
     lv_obj_send_event(Button("Done"), LV_EVENT_CLICKED, nullptr);
     Advance(300);
     Check(model::GetWifi().stage == model::WifiStage::kJoined && Shown("Studio-Upstairs-Guest-5G") != nullptr && Text("Disconnect") != nullptr,
           "Done shows the joined network and its facts");
+    TestWifiMockForget();
+}
+
+// Follows TestWifiMock, the picked network joined: forgetting it from the dialog, and Connect waiting for the bridge.
+void TestWifiMockForget()
+{
     // Forgetting it, from the dialog.
     PressOn(ControlOf(Shown("Studio-Upstairs-Guest-5G")));
     router::Focus(Button("Forget"));
@@ -3714,6 +3744,28 @@ void TestKept()
     Advance(1100);
 }
 
+// The settings' network row while the bridge pairs and after: the deck is on the network, so the row says Connected, its failure too.
+void TestSettingsPairingRow()
+{
+    std::printf("the settings' network row through the pairing\n");
+    SettingsState();
+    for (const model::WifiStage stage : {model::WifiStage::kPairing, model::WifiStage::kPaired, model::WifiStage::kFailed}) {
+        model::Wifi w = WifiRecord(stage);
+        w.failure = model::WifiFailure::kNotPaired;
+        w.failed_step = 2;
+        model::SetWifi(w);
+        Home();
+        Settle();
+        lv_obj_send_event(home::Look().settings, LV_EVENT_CLICKED, nullptr);
+        Settle();
+        Check(Text("Studio") != nullptr && Text("Connected") != nullptr && Text("Not joined") == nullptr,
+              stage == model::WifiStage::kFailed ? "a failed pairing: the deck still joined, Studio Connected"
+                                                 : "pairing or paired: Studio Connected");
+    }
+    model::SetWifi(WifiRecord(model::WifiStage::kJoined));
+    Home();
+}
+
 // The inverted settings with every toggle off and the network row disabled: the off thumb white on its one-in-eight track, the disabled
 // row's words darker than its face — the states the inverted table claims, drawn for a look.
 void TestSettingsInvertedOff()
@@ -3821,6 +3873,7 @@ int main()
     router::AddRoutes({kHardware, sizeof(kHardware) / sizeof(kHardware[0])});
     TestSettings();
     TestSettingsInvertedOff();
+    TestSettingsPairingRow();
     TestWifi();
     TestWifiMock();
     TestSwipeWifi();

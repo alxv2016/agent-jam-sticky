@@ -14,6 +14,7 @@
 
 #include "../../components/agent_deck/deck_link.h"
 #include "../../components/agent_deck/deck_model.h"
+#include "../../components/agent_deck/deck_rules.h"
 #include "lvgl.h"
 
 using namespace agent_deck;
@@ -106,6 +107,7 @@ void TestFraming()
 void TestHello()
 {
     std::printf("the hello\n");
+    Check(!link::SetLink("usb"), "before the link starts, no hello to name a link in");
     Check(!link::Init(Send, {"3F2A", "sticky", "usb"}), "a hello field outside a-z, 0-9 and '-' is refused");
     Check(!link::Init(Send, {"3f2a", "reterminal-sticky", "usb"}), "and one past 16 characters");
     s_sent.clear();
@@ -113,6 +115,35 @@ void TestHello()
     Check(s_sent.size() == 1 && SentHas(R"("type":"hello","version":5,"id":"3f2a","board":"sticky","link":"usb","body":16384)"),
           "and says hello at once: version 5, the deck's id, board and link, the 16 KB body it takes");
     Check(!link::Up() && !model::LinkUp(), "no bridge heard yet: the link is down");
+
+}
+
+// The link the hello names follows the line it goes on (STICKY_AGENT_DECK §12.7); run last, since the hello it asks for is a good line.
+void TestHelloLink()
+{
+    std::printf("the hello's link\n");
+    Check(!link::SetLink("Wi-Fi") && link::SetLink("wifi"), "a link name keeps the hello's field rule");
+    s_sent.clear();
+    Feed(R"({"type":"hello"})");
+    Check(SentHas(R"("link":"wifi","body":16384)"), "a hello asked for over a session names wifi");
+    link::SetLink("usb");
+    s_sent.clear();
+    Feed(R"({"type":"hello"})");
+    Check(SentHas(R"("id":"3f2a","board":"sticky","link":"usb")"), "and usb on the cable, the rest of the hello unchanged");
+}
+
+// Which link a line goes on: the cable while the bridge has spoken there within the window and since the session came up; else the
+// session while one is up; else the cable (rules::LinkOnCable).
+void TestCableWins()
+{
+    std::printf("the cable wins\n");
+    constexpr int64_t kSeen = 5'000'000;
+    Check(rules::LinkOnCable(0, 1'000'000, kSeen, false, 0), "no session: the cable, the bridge heard or not");
+    Check(!rules::LinkOnCable(0, 1'000'000, kSeen, true, 500'000), "a session and the bridge never on the cable: the session");
+    Check(rules::LinkOnCable(2'000'000, 3'000'000, kSeen, true, 1'000'000), "the bridge spoke on the cable since the session came up: the cable");
+    Check(!rules::LinkOnCable(900'000, 3'000'000, kSeen, true, 1'000'000), "its last word on the cable came before the session: the session");
+    Check(!rules::LinkOnCable(2'000'000, 7'500'000, kSeen, true, 1'000'000), "silent on the cable past 5 s: the session");
+    Check(rules::LinkOnCable(2'000'000, 7'500'000, kSeen, false, 1'000'000), "and with the session over, the cable again");
 }
 
 void TestRecords()
@@ -265,11 +296,13 @@ int main()
     model::SetListeners(link::Decided, link::Answered);
     TestFraming();
     TestHello();
+    TestCableWins();
     TestRecords();
     TestDropped();
     TestRole();
     TestAnswers();
     TestLost();
+    TestHelloLink();
     std::printf("%d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

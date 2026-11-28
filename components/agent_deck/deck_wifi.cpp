@@ -19,6 +19,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "lvgl.h"
+#include "net_server/net_server.h"
 #include "nvs.h"
 #include "wifi_station/wifi_station.h"
 
@@ -67,11 +68,25 @@ struct State {
     size_t offered_count = 0;
     bool sntp_on = false;
     bool sntp_china = false;   // the server it asks: China's own, or kTimeServer
+    char key[link::kPairKeyChars + 1] = {};  // the pairing's key from the bridge, hex, until the join is kept or dropped
+    bool paired = false;       // a pairing's key kept: joined, the deck serves the bridge over Wi-Fi
+    bool pairing = false;      // joined with a new key: the page's step 3 until the bridge keeps the pairing
+    bool pair_failed = false;  // joined, the bridge silent past kJoinMs: the page's failure held until Retry or Cancel
+    bool paired_shown = false; // Bridge paired on the page, held until Done
+    bool bridge_shown = false; // the page's Bridge row says Wi-Fi
+    uint32_t pairing_until = 0;
+    uint32_t serve_ms = 0;     // the server started again no sooner than this, while joined and paired
 };
 
 State s;
 bool s_ready = false;                  // the driver is up
 std::atomic<bool> s_synced{false};     // SNTP set the system clock, on lwIP's task: the RTC follows it on LVGL's
+// The server listening, told on its task: its fingerprint, then the flag, for LVGL's task to tell the bridge on the cable.
+char s_fingerprint[net_server::kFingerprintChars + 1] = {};
+std::atomic<bool> s_server_ready{false};
+LineFn s_on_line = nullptr;
+SessionFn s_on_session = nullptr;
+uint32_t s_use = 0;  // the standby page's Connects with no link up since boot: the service's `use`
 
 bool Due(uint32_t at)
 {
@@ -123,6 +138,14 @@ void Show(WifiStage stage, WifiFailure failure = WifiFailure::kNotInReach, int f
     if (mock::Playing()) {
         return;  // the mock day's radio answers the page
     }
+    // Joined, the page's result holds until the hand moves on: a pairing that failed until Retry or Cancel, Bridge paired until Done.
+    if (stage == WifiStage::kJoined && s.pair_failed) {
+        stage = WifiStage::kFailed;
+        failure = WifiFailure::kNotPaired;
+        failed_step = 2;
+    } else if (stage == WifiStage::kJoined && s.paired_shown) {
+        stage = WifiStage::kPaired;
+    }
     const model::Wifi &was = model::GetWifi();
     model::Wifi w;
     w.stage = stage;
@@ -140,7 +163,7 @@ void Show(WifiStage stage, WifiFailure failure = WifiFailure::kNotInReach, int f
         w.network.signal = rules::SignalBars(info.rssi);
         PutFact(w, "IP", info.address);
         PutFact(w, "Host", s.host);
-        PutFact(w, "Bridge", model::LinkUp() ? "Cable" : "None");
+        PutFact(w, "Bridge", net_server::session_up() ? "Wi-Fi" : model::LinkUp() ? "Cable" : "None");
         PutFact(w, "Router", info.router);
         PutFact(w, "Subnet", info.subnet);
         PutFact(w, "MAC", info.mac);
@@ -159,6 +182,7 @@ void Rest()
 void Fail(WifiFailure failure)
 {
     Wipe(s.password, sizeof(s.password));
+    Wipe(s.key, sizeof(s.key));
     // The step the page marks failed: the network's while joining — refused, or no address — else the Mac's.
     const bool joining = s.step == Step::kJoining || s.step == Step::kRejoining;
     // The saved network's own join, from the deck alone: its Retry needs no Mac, so no cable.
@@ -228,6 +252,8 @@ void LoadSaved()
     }
     size_t pass = 0;  // its length alone, with the terminator: whether the network asks a password
     s.saved.locked = nvs_get_str(nvs, kNvsPassword, nullptr, &pass) == ESP_OK && pass > 1;
+    size_t key = 0;
+    s.paired = nvs_get_str(nvs, kNvsPairKey, nullptr, &key) == ESP_OK && key == link::kPairKeyChars + 1;
     nvs_close(nvs);
 }
 
@@ -246,18 +272,24 @@ void SavedPassword(char *out, size_t cap)
     nvs_close(nvs);
 }
 
-// The name and the password erased from NVS, a key never kept counting as erased; false when the flash refused.
+// The name, the password and the pairing's key erased from NVS, a key never kept counting as erased; false when the flash refused. The
+// server's identity stays, so a pairing made again pins the same certificate.
 bool EraseSaved()
 {
     nvs_handle_t nvs = 0;
     if (nvs_open(store::kNamespace, NVS_READWRITE, &nvs) != ESP_OK) {
         return false;
     }
-    const esp_err_t name = nvs_erase_key(nvs, kNvsName);
-    const esp_err_t pass = nvs_erase_key(nvs, kNvsPassword);
-    const bool ok = (name == ESP_OK || name == ESP_ERR_NVS_NOT_FOUND) && (pass == ESP_OK || pass == ESP_ERR_NVS_NOT_FOUND) &&
-                    nvs_commit(nvs) == ESP_OK;
+    bool ok = true;
+    for (const char *key : {kNvsName, kNvsPassword, kNvsPairKey}) {
+        const esp_err_t err = nvs_erase_key(nvs, key);
+        ok = ok && (err == ESP_OK || err == ESP_ERR_NVS_NOT_FOUND);
+    }
+    ok = ok && nvs_commit(nvs) == ESP_OK;
     nvs_close(nvs);
+    if (ok) {
+        s.paired = false;
+    }
     return ok;
 }
 
@@ -266,8 +298,9 @@ void KeepJoined()
     nvs_handle_t nvs = 0;
     bool ok = nvs_open(store::kNamespace, NVS_READWRITE, &nvs) == ESP_OK;
     if (ok) {
+        // A join that brought a key pairs the deck; one without leaves a pairing kept before.
         ok = nvs_set_str(nvs, kNvsName, s.joining.name) == ESP_OK && nvs_set_str(nvs, kNvsPassword, s.password) == ESP_OK &&
-             nvs_commit(nvs) == ESP_OK;
+             (s.key[0] == '\0' || nvs_set_str(nvs, kNvsPairKey, s.key) == ESP_OK) && nvs_commit(nvs) == ESP_OK;
         nvs_close(nvs);
     }
     if (!ok) {
@@ -279,6 +312,111 @@ void KeepJoined()
     }
     s.saved = s.joining;
     s.saved.signal = 0;
+    s.paired = s.paired || s.key[0] != '\0';
+}
+
+// --- The link over Wi-Fi (STICKY_AGENT_DECK §12.6) -------------------------------------------------------------------------------------------
+
+// On the server's task: the fingerprint, then the flag.
+void OnServerReady(const char *fingerprint)
+{
+    std::snprintf(s_fingerprint, sizeof(s_fingerprint), "%s", fingerprint);
+    s_server_ready.store(true);
+}
+
+void OnSessionLine(const char *line, size_t len)
+{
+    if (s_on_line != nullptr) {
+        s_on_line(line, len);
+    }
+}
+
+void OnSessionChange(bool up)
+{
+    if (s_on_session != nullptr) {
+        s_on_session(up);
+    }
+}
+
+// A paired deck joined serves the bridge over TLS, announced on mDNS. A server still ending after a loss is started again from the tick,
+// every kRejoinMs while joined.
+void Serve()
+{
+    s.serve_ms = lv_tick_get() + kRejoinMs;
+    if (!s.paired || !net_server::kCanSign || net_server::running()) {
+        return;
+    }
+    // The pairing's key, for the server to check the bridge's answer: read here, copied by start(), wiped.
+    char hex[link::kPairKeyChars + 1] = {};
+    uint8_t key[net_server::kAuthKeyBytes] = {};
+    nvs_handle_t nvs = 0;
+    size_t n = sizeof(hex);
+    bool have = nvs_open(store::kNamespace, NVS_READONLY, &nvs) == ESP_OK;
+    if (have) {
+        have = nvs_get_str(nvs, kNvsPairKey, hex, &n) == ESP_OK && std::strlen(hex) == 2 * sizeof(key);
+        nvs_close(nvs);
+    }
+    for (size_t i = 0; have && i < sizeof(key); ++i) {
+        unsigned v = 0;
+        have = std::sscanf(hex + 2 * i, "%2x", &v) == 1;
+        key[i] = static_cast<uint8_t>(v);
+    }
+    Wipe(hex, sizeof(hex));
+    if (!have) {
+        Wipe(reinterpret_cast<char *>(key), sizeof(key));
+        ESP_LOGE(kTag, "the pairing's key could not be read: the bridge cannot reach the deck over Wi-Fi");
+        return;
+    }
+    char use[12];
+    std::snprintf(use, sizeof(use), "%lu", static_cast<unsigned long>(s_use));
+    net_server::Config cfg = {};
+    cfg.nvs_namespace = store::kNamespace;
+    cfg.hostname = s.host;
+    cfg.service = kService;
+    cfg.port = kPort;
+    cfg.on_ready = OnServerReady;
+    cfg.auth_key = key;
+    cfg.on_line = OnSessionLine;
+    cfg.on_session = OnSessionChange;
+    cfg.txt_key = kUseTxtKey;
+    cfg.txt_value = use;
+    const esp_err_t err = net_server::start(cfg);
+    Wipe(reinterpret_cast<char *>(key), sizeof(key));
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        ESP_LOGE(kTag, "the TLS server did not start (%s): asked again in %u s", esp_err_to_name(err), static_cast<unsigned>(kRejoinMs / 1000));
+    }
+}
+
+void StopServing()
+{
+    net_server::stop();
+    s_server_ready.store(false);
+    s.pairing = false;
+    s.pair_failed = false;
+    s.paired_shown = false;
+}
+
+// The server listening: where the deck is, to the bridge on the cable, for it to keep with the key and pin the certificate.
+void TellPlace()
+{
+    wifi_station::Info info{};
+    if (!wifi_station::GetInfo(&info) || s_fingerprint[0] == '\0') {
+        return;
+    }
+    char host[40];
+    std::snprintf(host, sizeof(host), "%s.local", s.host);
+    const char *id = s.host + std::strlen("agentdeck-");
+    if (!link::WifiStatus({id, host, info.address, kPort, s_fingerprint})) {
+        ESP_LOGW(kTag, "wifi_status not sent");
+    }
+}
+
+void Paired()
+{
+    s.pairing = false;
+    s.pair_failed = false;
+    s.paired_shown = true;
+    Show(WifiStage::kPaired);
 }
 
 // Forget: the name and the password erased. When the erase fails the network stays saved, and the page shows it still there.
@@ -353,6 +491,8 @@ void Ask()
 void Leave()
 {
     Wipe(s.password, sizeof(s.password));
+    Wipe(s.key, sizeof(s.key));
+    StopServing();
     StopSntp();
     wifi_station::CancelScan();
     wifi_station::Disconnect();
@@ -417,16 +557,22 @@ void Connected()
     if (s.step != Step::kJoining && s.step != Step::kRejoining) {
         return;
     }
+    // A join that brought a key pairs the deck: the page shows step 3 until the bridge says it kept the pairing (wifi_paired), or a
+    // session over Wi-Fi answers the challenge, or kJoinMs passes, when the page's failure offers Retry, the deck still joined.
+    s.pairing = s.keep && s.key[0] != '\0';
     if (s.keep) {
         KeepJoined();
     }
     Wipe(s.password, sizeof(s.password));
+    Wipe(s.key, sizeof(s.key));
     s.step = Step::kConnected;
     s.next_ms = lv_tick_get() + kRefreshMs;
+    s.pairing_until = lv_tick_get() + kJoinMs;
     StartSntp();
     ESP_LOGI(kTag, "joined; internal RAM free %u B, largest block %u B", static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
              static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
-    Show(WifiStage::kJoined);  // the pairing's step comes with the link over Wi-Fi: the network's page at once
+    Serve();
+    Show(s.pairing ? WifiStage::kPairing : WifiStage::kJoined);
 }
 
 void Disconnected(wifi_station::Reason reason)
@@ -446,6 +592,7 @@ void Disconnected(wifi_station::Reason reason)
         break;
     case Step::kConnected:
         StopSntp();
+        StopServing();
         if (s.saved.name[0] == '\0') {  // a network the flash would not keep: nothing to ask for again
             s.step = Step::kIdle;
             Rest();
@@ -497,6 +644,29 @@ void OnTick(lv_timer_t *)
     if (s.step == Step::kConnected && s.sntp_on && (model::TimeZone() == rules::kTimeZoneChina) != s.sntp_china) {
         StartSntp();  // the zone moved to or from China's: its server with it
     }
+    if (s_server_ready.exchange(false) && s.step == Step::kConnected) {
+        TellPlace();
+    }
+    if (s.step == Step::kConnected && s.pairing && Due(s.pairing_until)) {
+        s.pairing = false;
+        s.pair_failed = true;
+        ESP_LOGW(kTag, "the bridge did not say it kept the pairing: the deck joined, the pairing failed");
+        Show(WifiStage::kJoined);  // held as the pairing's failure
+    }
+    // A session over Wi-Fi, its challenge answered with the key, proves the pairing: an older bridge never says wifi_paired.
+    if (s.step == Step::kConnected && (s.pairing || s.pair_failed) && net_server::session_up()) {
+        Paired();
+    }
+    // The page's Bridge row follows the session over Wi-Fi as it comes and goes.
+    if (s.step == Step::kConnected && net_server::session_up() != s.bridge_shown) {
+        s.bridge_shown = net_server::session_up();
+        if (!s.pairing) {
+            Show(WifiStage::kJoined);
+        }
+    }
+    if (s.step == Step::kConnected && s.paired && !net_server::running() && Due(s.serve_ms)) {
+        Serve();
+    }
     if (s.step == Step::kScanning || s.step == Step::kAsking) {
         if (!link::Up() || Due(s.deadline)) {
             Fail(WifiFailure::kNoAnswer);  // the bridge gone from the cable, or the Mac silent
@@ -506,7 +676,7 @@ void OnTick(lv_timer_t *)
         Fail(WifiFailure::kNotInReach);
     } else if (s.step == Step::kRejoining && Due(s.next_ms)) {
         JoinSaved(true);
-    } else if (s.step == Step::kConnected && Due(s.next_ms)) {
+    } else if (s.step == Step::kConnected && !s.pairing && Due(s.next_ms)) {
         s.next_ms = lv_tick_get() + kRefreshMs;
         Show(WifiStage::kJoined);  // the signal now, and whether the bridge is on the cable; nothing written when nothing changed
     }
@@ -523,8 +693,17 @@ WifiFailure FailureOf(const char *reason)
 
 void OnBridge(const link::WifiReply &r)
 {
-    if (s.step != Step::kAsking || mock::Playing()) {
-        return;  // cancelled, or not asked: a late answer is dropped; wifi_paired comes with the pairing
+    if (mock::Playing()) {
+        return;
+    }
+    if (r.kind == link::WifiReply::Kind::kPaired) {
+        if (s.step == Step::kConnected && (s.pairing || s.pair_failed)) {
+            Paired();  // a late word still pairs: the bridge kept it after all
+        }
+        return;
+    }
+    if (s.step != Step::kAsking) {
+        return;  // cancelled, or not asked: a late answer is dropped
     }
     switch (r.kind) {
     case link::WifiReply::Kind::kChoose: {
@@ -553,7 +732,8 @@ void OnBridge(const link::WifiReply &r)
         n.locked = r.password[0] != '\0';
         n.signal = 0;
         FromScan(n);
-        Join(n, r.password, true);  // the pairing's key, r.key, is kept with the link over Wi-Fi: not yet
+        std::snprintf(s.key, sizeof(s.key), "%s", r.key);  // "" from a bridge before pairing: the join pairs nothing
+        Join(n, r.password, true);
         break;
     }
     case link::WifiReply::Kind::kError:
@@ -564,6 +744,19 @@ void OnBridge(const link::WifiReply &r)
     }
 }
 
+// The pairing again, the deck still joined: the bridge on the cable told where once more, and its word waited for kJoinMs — the Mac not
+// asked. The page offers it only with the bridge there.
+void RetryPairing()
+{
+    s.pair_failed = false;
+    s.pairing = true;
+    s.pairing_until = lv_tick_get() + kJoinMs;
+    if (net_server::running() && s_fingerprint[0] != '\0') {
+        TellPlace();
+    }
+    Show(WifiStage::kPairing);
+}
+
 void Answer(model::WifiAsk ask, int arg)
 {
     if (!s_ready) {
@@ -572,6 +765,10 @@ void Answer(model::WifiAsk ask, int arg)
     switch (ask) {
     case model::WifiAsk::kConnect:
     case model::WifiAsk::kRetry:
+        if (ask == model::WifiAsk::kRetry && s.step == Step::kConnected && s.pair_failed) {
+            RetryPairing();
+            break;
+        }
         // A saved network is rejoined from the deck alone; with none, the Mac is asked.
         if (s.saved.name[0] != '\0') {
             JoinSaved(false);
@@ -608,6 +805,7 @@ void Answer(model::WifiAsk ask, int arg)
         Rest();
         break;
     case model::WifiAsk::kDone:
+        s.paired_shown = false;
         if (s.step == Step::kConnected) {
             Show(WifiStage::kJoined);
         }
@@ -668,6 +866,20 @@ bool Prepare(const char *id)
              s.saved.name[0] != '\0' ? "kept" : "not kept", static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
              static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
     return true;
+}
+
+void SetSession(LineFn on_line, SessionFn on_session)
+{
+    s_on_line = on_line;
+    s_on_session = on_session;
+}
+
+bool RaiseUse()
+{
+    ++s_use;
+    char use[12];
+    std::snprintf(use, sizeof(use), "%lu", static_cast<unsigned long>(s_use));
+    return net_server::set_txt(kUseTxtKey, use) == ESP_OK;
 }
 
 void Start()

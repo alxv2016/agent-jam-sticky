@@ -16,6 +16,7 @@
 #include "home_screen.h"
 #include "lvgl.h"
 #include "lvgl_display.h"
+#include "net_server/net_server.h"
 #include "router/router.h"
 #include "settings_screen.h"
 #include "sounds.h"
@@ -23,12 +24,14 @@
 #include "waiting_screen.h"
 #include "wifi_screen.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_mac.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 
@@ -160,15 +163,34 @@ void StartKeeping()
     }
 }
 
-// --- The link to the bridge on the cable (STICKY_AGENT_DECK §10) -----------------------------------------------------------------------
+// --- The link to the bridge on the cable (STICKY_AGENT_DECK §10) and over Wi-Fi (STICKY_AGENT_DECK §12.7) ------------------------------
 
-// A line from the cable, copied off uart_line's reader task into PSRAM, for LVGL's task to take: the link's records, or the console's
-// `mock`, which starts the made-up day for the bench (STICKY_AGENT_DECK §10.4).
+// A line from the cable or a session over Wi-Fi, copied off the reader's task into PSRAM, for LVGL's task to take: the link's records, or
+// the console's `mock`, which starts the made-up day for the bench (STICKY_AGENT_DECK §10.4).
 struct Incoming {
     char *text;  // heap_caps_malloc'd in PSRAM; wiped and freed once taken
     size_t len;
     bool mock;
 };
+
+// THE CABLE WINS (STICKY_AGENT_DECK §12.7; rules::LinkOnCable): the bridge is on the cable while a line of its came there within
+// kBridgeSeenUs — the USB host alone is no sign, the CH343P shows one for any computer.
+constexpr int64_t kBridgeSeenUs = 5 * 1000 * 1000;
+std::atomic<int64_t> s_cable_heard_us{0};  // esp_timer at the bridge's last line on the cable, on uart_line's task
+std::atomic<int64_t> s_wifi_up_us{0};      // esp_timer as the session over Wi-Fi came up, on the server's task
+std::atomic<bool> s_session{false};
+
+bool OnCable()
+{
+    return rules::LinkOnCable(s_cable_heard_us.load(), esp_timer_get_time(), kBridgeSeenUs, s_session.load(), s_wifi_up_us.load());
+}
+
+// The link the hello names, as a line now would go: set every drain and before each line, so a hello the deck says by itself — the bridge
+// lost, the session over — names the link it goes on.
+void NameLink()
+{
+    link::SetLink(OnCable() ? "usb" : "wifi");
+}
 constexpr size_t kIncomingDepth = 32;  // a snapshot's burst, as the deck's
 constexpr uint32_t kDrainMs = 20;
 QueueHandle_t s_incoming = nullptr;
@@ -183,8 +205,8 @@ void WipeAndFree(char *text, size_t len)
     heap_caps_free(text);
 }
 
-// On uart_line's reader task, which only copies (uart_line.h): the line into PSRAM and onto the queue for LVGL's task.
-void Hand(char *line, size_t len, bool mock)
+// On uart_line's reader task, which only copies (uart_line.h), or the server's: the line into PSRAM and onto the queue for LVGL's task.
+void Hand(const char *line, size_t len, bool mock)
 {
     if (s_incoming == nullptr) {
         return;
@@ -206,7 +228,26 @@ void Hand(char *line, size_t len, bool mock)
 
 void OnLinkLine(char *line, size_t len)
 {
+    s_cable_heard_us.store(esp_timer_get_time());
     Hand(line, len, false);
+}
+
+// On the server's task: an authenticated session's line, only the link's records — on the cable the console shares the line, here
+// nothing else may come.
+void OnSessionLine(const char *line, size_t len)
+{
+    const size_t prefix = std::strlen(link::kPrefix);
+    if (len > prefix && std::strncmp(line, link::kPrefix, prefix) == 0) {
+        Hand(line + prefix, len - prefix, false);
+    }
+}
+
+void OnSession(bool up)
+{
+    if (up) {
+        s_wifi_up_us.store(esp_timer_get_time());
+    }
+    s_session.store(up);
 }
 
 void OnMockWord(char *line, size_t len)
@@ -217,14 +258,18 @@ void OnMockWord(char *line, size_t len)
 // On LVGL's task: every line queued since the last look, in order, each wiped once taken.
 void Drain(lv_timer_t *)
 {
+    NameLink();
     Incoming in{};
     while (xQueueReceive(s_incoming, &in, 0) == pdTRUE) {
         if (in.mock) {
             if (!mock::Start()) {
                 ESP_LOGE(kTag, "the mock day did not start");
             }
-        } else if (!link::Take(in.text, in.len)) {
-            ESP_LOGW(kTag, "a line from the bridge not taken: its CRC, its JSON or its type is wrong");
+        } else {
+            NameLink();  // a hello this line asks for names the link it came on
+            if (!link::Take(in.text, in.len)) {
+                ESP_LOGW(kTag, "a line from the bridge not taken: its CRC, its JSON or its type is wrong");
+            }
         }
         WipeAndFree(in.text, in.len + 1);
     }
@@ -232,7 +277,7 @@ void Drain(lv_timer_t *)
 
 bool SendLine(const char *line, size_t len)
 {
-    return uart_line::WriteLine(line, len);
+    return OnCable() ? uart_line::WriteLine(line, len) : net_server::write_line(line, len);
 }
 
 void OnDecision(uint32_t id, bool allow)
@@ -245,9 +290,16 @@ void OnAnswer(uint32_t id, uint8_t part, uint8_t chosen)
     link::Answered(id, part, chosen);
 }
 
-// The standby page's Connect: `use` on the cable. Unwritten, the page's 15 s wait ends it as timed out (model::kConnectWaitMs).
+// The standby page's Connect: `use` on the link. With no link up, the service's `use` raised on mDNS instead, which the bridge's browse
+// watches (STICKY_AGENT_DECK §12.7). Unanswered, the page's 15 s wait ends it as timed out (model::kConnectWaitMs).
 void OnConnect()
 {
+    if (!link::Up()) {
+        if (!wifi::RaiseUse()) {
+            ESP_LOGW(kTag, "Connect: no link and no service on the network to raise");
+        }
+        return;
+    }
     if (!link::Use()) {
         ESP_LOGW(kTag, "Connect: the line to the bridge could not be written");
     }
@@ -300,6 +352,7 @@ void StartWifi()
     char id[8];
     DeckId(id, sizeof(id));
     wifi::Prepare(id);
+    wifi::SetSession(OnSessionLine, OnSession);
     lvgl_display::Lock();
     wifi::Start();
     lvgl_display::Unlock();

@@ -25,6 +25,14 @@ using ui::Type;
 // Words that never take a ring stand on the content's edges, x 24 and 456, with the heading: Sound's and Wi-Fi's names (their ring goes
 // round the toggle), Auto sleep's, Battery's. A row whose ring goes round it whole is a card (CardFace), its words `spacing.md` inside
 // (the person, 2026-11-26: DESIGN → Layout → Spacing). A value row reserves an edge it never draws: Battery's gives it up.
+// The deck joined: the network's page, or the bridge's pairing step after the join, its result, or its failure — the deck still on the
+// network then (STICKY_AGENT_DECK §12.6).
+bool Joined(const model::Wifi &w)
+{
+    return w.stage == model::WifiStage::kJoined || w.stage == model::WifiStage::kPairing || w.stage == model::WifiStage::kPaired ||
+           (w.stage == model::WifiStage::kFailed && w.failure == model::WifiFailure::kNotPaired);
+}
+
 void FlushWords(lv_obj_t *row)
 {
     lv_obj_set_style_border_width(row, 0, 0);
@@ -85,7 +93,7 @@ private:
     std::string Signature() const
     {
         const model::Wifi &w = model::GetWifi();
-        const char kind = !model::WifiOn() ? 'o' : w.stage == model::WifiStage::kJoined ? 'j' : w.stage == model::WifiStage::kJoining ? 'c' : 'n';
+        const char kind = !model::WifiOn() ? 'o' : Joined(w) ? 'j' : w.stage == model::WifiStage::kJoining ? 'c' : 'n';
         return std::string(1, kind) + w.network.name + (w.network.locked ? "L" : "O") + static_cast<char>('0' + w.network.signal);
     }
 
@@ -270,10 +278,9 @@ private:
         const model::Wifi &w = model::GetWifi();
         const bool on = model::WifiOn();
         lv_obj_t *row = nullptr;
-        if (on && (w.stage == model::WifiStage::kJoined || w.stage == model::WifiStage::kJoining)) {
+        if (on && (Joined(w) || w.stage == model::WifiStage::kJoining)) {
             row = widgets::MakeNetworkRow(rows, w.network.name, w.network.locked, w.network.signal,
-                                          w.stage == model::WifiStage::kJoined ? widgets::NetworkState::kConnected
-                                                                               : widgets::NetworkState::kConnecting,
+                                          Joined(w) ? widgets::NetworkState::kConnected : widgets::NetworkState::kConnecting,
                                           widgets::NetworkLook::kCard, widgets::NetworkName::kStepped,
                                           widgets::MarqueeKey(kScopeSettings, 0, 1));
         } else {

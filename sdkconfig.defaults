@@ -56,3 +56,13 @@ CONFIG_ESP_WIFI_RX_IRAM_OPT=n
 # as the option's help asks; the dynamic RX buffers still take bursts.
 CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6
 CONFIG_ESP_WIFI_RX_BA_WIN=6
+
+# The link over Wi-Fi (STICKY_AGENT_DECK §12.7), as the agent deck sets it. The deck signs its own certificate once, so mbedTLS's
+# certificate writer is in. Its buffers are taken for a session and given back after it: static ones held ~22 KB of internal RAM
+# from boot, and the agent deck's handshake failed with them. The config data and the CA chain are freed after the handshake, since
+# ESP-TLS parses the PEM again for each session. mDNS's task stack goes to PSRAM.
+CONFIG_MBEDTLS_X509_CREATE_C=y
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA=y
+CONFIG_MBEDTLS_DYNAMIC_FREE_CA_CERT=y
+CONFIG_MDNS_TASK_CREATE_FROM_SPIRAM=y

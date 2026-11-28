@@ -1,11 +1,13 @@
-// Host test of the agent deck's Wi-Fi on the real radio (components/agent_deck/deck_wifi.cpp) against the real model and link, a stand-in
-// station (tests/host/stubs/wifi_station_fake.cpp) and NVS and SNTP stand-ins, on the computer with no board (STICKY_AGENT_DECK §12):
+// Host test of the agent deck's Wi-Fi on the real radio (components/agent_deck/deck_wifi.cpp) against the real model and link, stand-ins
+// for the station and the TLS server (tests/host/stubs) and NVS and SNTP stand-ins, on the computer with no board (STICKY_AGENT_DECK §12):
 // a kept network rejoined at boot; Connect's scan sent to the bridge on the cable, its networks offered strongest first, a pick, the
-// network joined and kept, and the pairing's key not kept; the joined page's facts and its refresh; the network lost and rejoined;
+// network joined and kept with the pairing's key; the pairing — the server started with the key, wifi_status on the cable, step 3, Bridge
+// paired by the bridge's word or by a session, its failure and Retry, the server stopped by Forget, the `use` raised; the joined page's
+// facts and its refresh; the network lost and rejoined;
 // Disconnect to the saved page and Connect rejoining from the deck alone; a refused password, the handshake's three tries, the bridge's
 // errors, its silence and its loss; a join given no address; Forget; the Wi-Fi switch; SNTP's server by the zone and its time kept in
 // the RTC; the cable's look; every line within the cable's limit.
-// host-sources: components/agent_deck/deck_model.cpp components/agent_deck/deck_link.cpp components/agent_deck/deck_mock.cpp components/agent_deck/deck_wifi.cpp tests/host/stubs/wifi_station_fake.cpp managed_components/espressif__cjson/cJSON/cJSON.c
+// host-sources: components/agent_deck/deck_model.cpp components/agent_deck/deck_link.cpp components/agent_deck/deck_mock.cpp components/agent_deck/deck_wifi.cpp tests/host/stubs/wifi_station_fake.cpp tests/host/stubs/net_server_fake.cpp managed_components/espressif__cjson/cJSON/cJSON.c
 // Build and run: bash tests/host/run.sh deck_wifi
 
 #include <cstdio>
@@ -24,6 +26,7 @@
 #include "lvgl.h"
 #include "nvs.h"
 #include "uart_line/uart_line.h"
+#include "net_server_fake.h"
 #include "wifi_station_fake.h"
 
 using namespace agent_deck;
@@ -140,6 +143,7 @@ void Scanned(std::initializer_list<wifi_station::Network> networks)
 }
 
 const char *kKey = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+const char *kFingerprint = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
 
 // --- Boot with a network kept ----------------------------------------------------------------------------------------------------------
 
@@ -291,11 +295,124 @@ void TestConnectChooseJoin()
           "the bridge's network: joining it with its password");
     FakeRadio(Event::kConnected);
     Advance(200);
-    Check(W().stage == WifiStage::kJoined, "joined: the network's page at once, no pairing step yet");
+    Check(W().stage == WifiStage::kPairing && std::strcmp(W().network.name, "Studio") == 0, "joined with a key: step 3, the bridge's pairing");
     Check(Nvs(wifi::kNvsName) == "Studio" && Nvs(wifi::kNvsPassword) == "example-pass", "the network and its password kept");
-    Check(Nvs("pair_key") == "<none>", "the pairing's key not kept: it comes with the link over Wi-Fi");
+    Check(Nvs(wifi::kNvsPairKey) == kKey, "and the pairing's key with them");
+    Check(g_fake_server.running && g_fake_server.key_hex == kKey && g_fake_server.port == wifi::kPort && g_fake_server.service == "_agentdeck" &&
+              g_fake_server.hostname == g_fake_station.hostname && g_fake_server.txt_key == "use" && g_fake_server.txt_value == "0",
+          "the server started with the key, on 8443, as _agentdeck._tcp, the host's name, use=0");
+}
+
+// Follows TestConnectChooseJoin, the deck joined with the bridge's key: the server listening tells the bridge where, the bridge's word
+// pairs it, Done shows the network, the Bridge row follows a session, and Forget erases the key and stops the server.
+void TestPairedByBridge()
+{
+    std::printf("the bridge keeps the pairing\n");
+    FakeServerReady(kFingerprint);
+    Advance(200);
+    const std::string status = Sent("wifi_status");
+    Check(status.find(R"("host":")" + g_fake_station.hostname + R"(.local")") != std::string::npos &&
+              status.find(R"("address":"192.168.1.42")") != std::string::npos && status.find(R"("port":8443)") != std::string::npos &&
+              status.find(std::string(R"("fingerprint":")") + kFingerprint + "\"") != std::string::npos &&
+              status.find(R"("id":")" + g_fake_station.hostname.substr(std::strlen("agentdeck-")) + "\"") != std::string::npos,
+          "listening: where the deck is, to the bridge on the cable — its id, host, address, port and fingerprint");
+    Check(W().stage == WifiStage::kPairing, "still step 3 until the bridge says");
+    Feed(R"({"type":"wifi_paired"})");
+    Advance(200);
+    Check(W().stage == WifiStage::kPaired, "the bridge kept the pairing: Bridge paired");
+    Advance(wifi::kRefreshMs + 200);
+    Check(W().stage == WifiStage::kPaired, "held through the refresh until Done");
+    model::AskWifi(model::WifiAsk::kDone);
+    Advance(200);
+    Check(W().stage == WifiStage::kJoined && Fact("Bridge") == "Cable", "Done: the network's page, the bridge on the cable");
+    FakeSession(true);
+    Advance(200);
+    Check(Fact("Bridge") == "Wi-Fi", "a session over Wi-Fi: the Bridge row says so");
+    FakeSession(false);
+    Advance(200);
+    Check(Fact("Bridge") == "Cable", "and back as it ends");
+    const int stops = g_fake_server.stops;
     model::AskWifi(model::WifiAsk::kForget);
     Advance(200);
+    Check(Nvs(wifi::kNvsPairKey) == "<none>" && !g_fake_server.running && g_fake_server.stops == stops + 1,
+          "Forget: the key erased with the network, the server stopped");
+}
+
+// The bridge silent past kJoinMs: the pairing failed, the deck still joined; Retry tells the bridge again, and a session answering the
+// challenge pairs it as the bridge's word would. A paired deck rejoined serves again; the network lost stops the server.
+void TestPairingFailsAndRetry()
+{
+    std::printf("the pairing failed, Retry, a session pairs\n");
+    model::AskWifi(model::WifiAsk::kConnect);
+    Advance(200);
+    Scanned({{"Studio", -50, true}});
+    Feed(std::string(R"({"type":"wifi","name":"Studio","password":"example-pass","key":")") + kKey + "\"}");
+    Advance(200);
+    FakeRadio(Event::kConnected);
+    Advance(200);
+    FakeServerReady(kFingerprint);
+    Advance(wifi::kJoinMs + 200);
+    Check(W().stage == WifiStage::kFailed && W().failure == model::WifiFailure::kNotPaired && W().failed_step == 2 && g_fake_station.joined,
+          "no word in 20 s: Pairing failed, the third step marked, the deck still joined");
+    Advance(wifi::kRefreshMs + 200);
+    Check(W().stage == WifiStage::kFailed, "held through the refresh until Retry or Cancel");
+    s_sent.clear();
+    const int scans = g_fake_station.scans;
+    model::AskWifi(model::WifiAsk::kRetry);
+    Advance(200);
+    Check(W().stage == WifiStage::kPairing && !Sent("wifi_status").empty() && g_fake_station.scans == scans && Sent("wifi_join").empty(),
+          "Retry: step 3 again, wifi_status sent again — the Mac not asked");
+    FakeSession(true);
+    Advance(200);
+    Check(W().stage == WifiStage::kPaired, "a session over Wi-Fi answering the challenge pairs it, the bridge's word or not");
+    FakeSession(false);
+    model::AskWifi(model::WifiAsk::kDone);
+    Advance(200);
+    const int starts = g_fake_server.starts;
+    FakeRadio(Event::kDisconnected, wifi_station::Reason::kNone);
+    Advance(200);
+    Check(!g_fake_server.running, "the network lost: the server stopped");
+    Advance(wifi::kRejoinMs + 200);
+    FakeRadio(Event::kConnected);
+    Advance(200);
+    Check(g_fake_server.running && g_fake_server.starts == starts + 1 && W().stage == WifiStage::kJoined,
+          "rejoined, the deck still paired: it serves again, with no pairing step");
+    Check(wifi::RaiseUse() && g_fake_server.txt_value == "1", "the standby page's Connect with no link: use=1 announced");
+}
+
+// Every way off the network stops the server; back on it, a paired deck serves again. A key the flash gives back unreadable serves
+// nothing, and says why in the log, not on the page. Follows TestPairingFailsAndRetry: the deck joined and paired.
+void TestServerStops()
+{
+    std::printf("the server stopped by every way off the network\n");
+    model::AskWifi(model::WifiAsk::kDisconnect);
+    Advance(200);
+    Check(!g_fake_server.running && W().stage == WifiStage::kSaved, "Disconnect: the server stopped, the network saved");
+    model::AskWifi(model::WifiAsk::kConnect);
+    Advance(200);
+    FakeRadio(Event::kConnected);
+    Advance(200);
+    Check(g_fake_server.running && W().stage == WifiStage::kJoined, "Connect rejoins from the deck alone, and serves");
+    model::AskWifi(model::WifiAsk::kSwitch, 0);
+    Advance(200);
+    Check(!g_fake_server.running, "the switch off: the server stopped");
+    model::AskWifi(model::WifiAsk::kSwitch, 1);
+    Advance(200);
+    model::AskWifi(model::WifiAsk::kCancel);
+    Advance(200);
+    Check(!g_fake_server.running, "Cancel mid-rejoin: nothing served");
+
+    g_host_nvs.strings[std::string(store::kNamespace) + "/" + wifi::kNvsPairKey] = std::string(64, 'z');
+    const int starts_before = g_fake_server.starts;
+    model::AskWifi(model::WifiAsk::kConnect);
+    Advance(200);
+    FakeRadio(Event::kConnected);
+    Advance(wifi::kRejoinMs + 200);
+    Check(!g_fake_server.running && g_fake_server.starts == starts_before && W().stage == WifiStage::kJoined,
+          "an unreadable key: joined, never served");
+    model::AskWifi(model::WifiAsk::kForget);
+    Advance(200);
+    Check(!wifi::RaiseUse(), "not serving: nothing to raise");
 }
 
 void TestOneNetworkAndOpen()
@@ -513,6 +630,9 @@ int main()
     TestDisconnectAndSaved();
     TestForget();
     TestConnectChooseJoin();
+    TestPairedByBridge();
+    TestPairingFailsAndRetry();
+    TestServerStops();
     TestOneNetworkAndOpen();
     TestBridgeErrors();
     TestSwitchAndCable();

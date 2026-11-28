@@ -417,4 +417,13 @@ constexpr bool EventSoundCuts(EventSound next, EventSound playing, uint32_t elap
     return next != EventSound::kNone && (playing == EventSound::kNone || elapsed_ms >= playing_ms || next >= playing);
 }
 
+// THE CABLE WINS (STICKY_AGENT_DECK §12.7): the bridge is on the cable while a line of its came there within `seen_us`; a line goes out,
+// and the hello names its link, on the cable while the bridge is on it and has spoken there since the session over Wi-Fi came up, else on
+// the session while one is up, else on the cable. `heard_us` is 0 before the bridge's first line on the cable.
+constexpr bool LinkOnCable(int64_t heard_us, int64_t now_us, int64_t seen_us, bool session, int64_t wifi_up_us)
+{
+    const bool bridge_on_cable = heard_us != 0 && now_us - heard_us < seen_us;
+    return !session || (bridge_on_cable && heard_us >= wifi_up_us);
+}
+
 }  // namespace agent_deck::rules
