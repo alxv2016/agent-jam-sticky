@@ -426,4 +426,38 @@ constexpr bool LinkOnCable(int64_t heard_us, int64_t now_us, int64_t seen_us, bo
     return !session || (bridge_on_cable && heard_us >= wifi_up_us);
 }
 
+// AUTO SLEEP (STICKY_AGENT_DECK §13): the deck goes to sleep once Auto sleep's quiet has passed — no key, no touch and no news that
+// counts since — on battery, with no agent working or waiting on the person and nothing waiting for LVGL's task.
+constexpr bool SleepDue(uint32_t quiet_ms, uint32_t auto_sleep_ms, bool on_battery, bool agents_busy, bool work_waiting)
+{
+    return on_battery && !agents_busy && !work_waiting && quiet_ms >= auto_sleep_ms;
+}
+
+// Settling done: at least `min_ms` since the full refresh was asked, and the panel at rest — or `max_ms`, whatever it says.
+constexpr bool SettleDone(uint32_t elapsed_ms, bool glass_at_rest, uint32_t min_ms, uint32_t max_ms)
+{
+    return elapsed_ms >= min_ms && (glass_at_rest || elapsed_ms >= max_ms);
+}
+
+// What ended a sleep (STICKY_AGENT_DECK §13.2), by the watcher's look: a button first — its press is the input watcher's to take whole —
+// then the deck moved, then the cable, then work for LVGL's task. A button, motion or the cable wakes the deck; work only wakes LVGL's
+// task, and a request among it wakes the deck through its news.
+enum class Woke : uint8_t { kNone, kButton, kMotion, kCable, kWork };
+constexpr Woke WokeBy(bool button, bool motion, bool cable, bool work)
+{
+    return button ? Woke::kButton : motion ? Woke::kMotion : cable ? Woke::kCable : work ? Woke::kWork : Woke::kNone;
+}
+constexpr bool WakesDeck(Woke woke)
+{
+    return woke == Woke::kButton || woke == Woke::kMotion || woke == Woke::kCable;
+}
+
+// A line, after the link's prefix, that is the bridge's ping and nothing else: "<crc> {"type":"ping"}". Dropped while the deck sleeps.
+inline bool IsPing(const char *line, size_t len)
+{
+    constexpr const char kPing[] = R"({"type":"ping"})";
+    constexpr size_t kCrc = 9;  // eight hex digits and a space
+    return len == kCrc + sizeof(kPing) - 1 && line[kCrc - 1] == ' ' && std::strncmp(line + kCrc, kPing, sizeof(kPing) - 1) == 0;
+}
+
 }  // namespace agent_deck::rules

@@ -24,6 +24,7 @@
 #include "../../components/agent_deck/closed_page.h"
 #include "../../components/agent_deck/deck_clock.h"
 #include "../../components/agent_deck/deck_flow.h"
+#include "../../components/agent_deck/deck_idle.h"
 #include "../../components/agent_deck/deck_link.h"
 #include "../../components/agent_deck/deck_mock.h"
 #include "../../components/agent_deck/deck_model.h"
@@ -97,6 +98,11 @@ void SetTouchReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
 void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
 void RequestFull() { ++s_full_requests; }
+void Redraw() {}
+Stats GetStats() { return {}; }
+esp_err_t Pause() { return ESP_OK; }  // the deck's light sleep: never reached here, power management refused on the computer
+esp_err_t Resume() { return ESP_OK; }
+bool GlassAtRest() { return true; }
 int s_dither_phase = 0;  // a test steps it as a full refresh would
 int DitherPhase() { return s_dither_phase; }
 bool s_inverted = false;  // Invert screen as the display holds it: Glass() draws the frame by it
@@ -199,6 +205,13 @@ void SetMuted(bool muted) { s_muted = muted; }
 bool Muted() { return s_muted; }
 bool s_usb = true;  // the cable in
 bool UsbPresent() { return s_usb; }
+esp_err_t PrepareLightSleep() { return ESP_OK; }
+esp_err_t ArmButtonWake() { return ESP_OK; }
+void DisarmButtonWake() {}
+bool AnyButtonDown() { return false; }
+esp_err_t ArmMotionWake() { return ESP_OK; }
+bool MotionWoke() { return false; }
+void DisarmMotionWake() {}
 time_t s_utc_set = 0;  // the last SetUtc's
 esp_err_t SetUtc(time_t utc)
 {
@@ -680,6 +693,19 @@ void TestOverviewFoot(const home::Probe &p)
     Check(link.x2 < wifi.x1, "the link indicator keeps the left edge, clear of the buttons");
     Check(link.x1 == dt::kSpacingEdge && std::abs((link.y1 + link.y2) / 2 - (wifi.y1 + wifi.y2) / 2) <= 1, "the link indicator on the left edge, centred on the buttons");
     Check(!lv_obj_has_flag(p.link, LV_OBJ_FLAG_CLICKABLE) && lv_obj_get_group(p.link) == nullptr, "an indicator: no hit area, out of the focus group");
+    // The sleep mark: hidden awake; asleep, `spacing.md` right of the link and centred on it, an indicator as the link is.
+    Check(p.sleep != nullptr && lv_obj_has_flag(p.sleep, LV_OBJ_FLAG_HIDDEN), "the sleep mark hidden while the deck is awake");
+    home::Rest(true);
+    lv_obj_update_layout(lv_screen_active());
+    const lv_area_t sleep = Area(p.sleep), link_asleep = Area(p.link);
+    Check(!lv_obj_has_flag(p.sleep, LV_OBJ_FLAG_HIDDEN) && sleep.x1 - (link_asleep.x2 + 1) == dt::kSpacingMd &&
+              std::abs((sleep.y1 + sleep.y2) / 2 - (link_asleep.y1 + link_asleep.y2) / 2) <= 1 && sleep.x2 < wifi.x1,
+          "asleep: the sleep mark 16 px right of the link, centred on it, clear of the buttons");
+    Check(link_asleep.x1 == link.x1, "the link keeps its place beside it");
+    Check(!lv_obj_has_flag(p.sleep, LV_OBJ_FLAG_CLICKABLE) && lv_obj_get_group(p.sleep) == nullptr, "the sleep mark: no hit area, out of the focus group");
+    Dump("home_asleep");
+    home::Rest(false);
+    Check(lv_obj_has_flag(p.sleep, LV_OBJ_FLAG_HIDDEN), "awake again: the sleep mark gone");
     // The clock.
     lv_obj_t *clock = p.clock;
     Check(Said(clock) == "Fri 7 Nov  2:32 PM" && Area(clock).x2 + 1 == kW - dt::kSpacingEdge && Area(clock).y1 == L::kClockTop, "the clock, top-right");
@@ -3650,6 +3676,7 @@ void TestCableLine()
     Check(cable::s_written.size() == 1 && cable::s_written[0].find(R"("type":"hello")") != std::string::npos &&
               cable::s_written[0].find(R"("id":"0203")") != std::string::npos,
           "the kReady step says hello on the cable, the deck named by its MAC's last two bytes");
+    Check(!agent_deck::idle::Asleep(), "and the deck is awake: on the computer power management is refused, so it never sleeps");
     Check(cable::s_readers.size() == 2 && std::strcmp(cable::s_readers[0].prefix, agent_deck::link::kPrefix) == 0 &&
               std::strcmp(cable::s_readers[1].prefix, "mock") == 0,
           "and the bridge's records and the console's mock join the line");
@@ -3834,6 +3861,15 @@ void TestSettingsNoHardware()
     Home();
 }
 
+// The hardware test's home and Display's routes, stood in for from here: the deck reaches them by id alone.
+void StandInHardware()
+{
+    static constexpr router::Route kHardware[] = {{"hw.home", router::NoParam<HardwareStub>},
+                                                  {"hw.display", router::NoParam<HardwareStub>},
+                                                  {"hw.display.grays", router::NoParam<HardwareStub>}};
+    router::AddRoutes({kHardware, sizeof(kHardware) / sizeof(kHardware[0])});
+}
+
 }  // namespace
 
 int main()
@@ -3849,6 +3885,7 @@ int main()
     agent_deck::Install();
     app_hooks::Seal();
     app_hooks::RunBoot(app_hooks::Phase::kBoardUp);
+    agent_deck::model::SetClock(nullptr);  // LVGL's tick, which the tests drive, in place of the deck's clock through sleep
     if (router::SetRoot(screen_home::Make()) != ESP_OK) {
         std::printf("home did not build\n");
         return 1;
@@ -3866,11 +3903,7 @@ int main()
     TestCovered();
     TestStageOutlivesItsMascot();
     TestSettingsNoHardware();
-    // The hardware test's home and Display's routes, stood in for from here: the deck reaches them by id alone.
-    constexpr router::Route kHardware[] = {{"hw.home", router::NoParam<HardwareStub>},
-                                           {"hw.display", router::NoParam<HardwareStub>},
-                                           {"hw.display.grays", router::NoParam<HardwareStub>}};
-    router::AddRoutes({kHardware, sizeof(kHardware) / sizeof(kHardware[0])});
+    StandInHardware();
     TestSettings();
     TestSettingsInvertedOff();
     TestSettingsPairingRow();

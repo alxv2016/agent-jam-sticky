@@ -60,5 +60,8 @@ void SetSession(LineFn on_line, SessionFn on_session);
 // The standby page's Connect with no link up: the service's `use` raised and announced, so the bridge's browse sees the deck asking.
 // False while the deck is not serving.
 bool RaiseUse();
+// Whether the radio has news for LVGL's task — an event queued, a network lost or joined — from any task: the sleeping deck's
+// watcher wakes LVGL for it (STICKY_AGENT_DECK §13).
+bool WantsLvgl();
 
 }  // namespace agent_deck::wifi

@@ -35,3 +35,8 @@ inline BaseType_t xQueueReceive(QueueHandle_t handle, void *out, TickType_t)
     q->items.pop_front();
     return pdTRUE;
 }
+inline uint32_t uxQueueMessagesWaiting(QueueHandle_t handle)
+{
+    auto *q = static_cast<HostQueue *>(handle);
+    return q == nullptr ? 0 : static_cast<uint32_t>(q->items.size());
+}

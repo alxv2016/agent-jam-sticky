@@ -58,6 +58,12 @@ using ReadHook = void (*)(lv_indev_t *indev, lv_indev_data_t *data);
 ReadHook s_key_hook = nullptr;
 ReadHook s_touch_hook = nullptr;
 std::atomic<void (*)()> s_tick{nullptr};  // called from the input task: any task may run it
+// LIGHT SLEEP (STICKY_AGENT_DECK §13): parked, the watcher waits on its notification and reads nothing, so it never wakes the chip
+// every kWatchMs; unparked, it resets the GT911 — silent after light sleep otherwise (STICKY_HARDWARE_SPECS §6) — and a button still
+// down from the wake is taken whole, its press and its release: the waking press only wakes.
+std::atomic<bool> s_park{false};
+std::atomic<bool> s_parked{false};
+TaskHandle_t s_watcher = nullptr;
 std::atomic<void (*)(Cue)> s_cue{nullptr};
 void (*s_key_seen)(uint32_t key) = nullptr;
 
@@ -125,19 +131,46 @@ TouchPoint ReadPanel(const TouchPoint &last)
 }
 
 // The watcher: reads the buttons and the touch panel every kWatchMs whatever LVGL is doing, ticks on each press, and
-// queues each change for LVGL to replay. The only reader of the GT911 and the button pins.
+// queues each change for LVGL to replay. The only reader of the GT911, and of the button pins but while it is parked, when the sleeping
+// deck's watcher reads them (board::AnyButtonDown).
+// Parked for light sleep: waits for Unpark, then resets the GT911 — silent after light sleep otherwise — and takes a button still down
+// from the wake whole, its press and its release (STICKY_AGENT_DECK §13).
+void WaitParked(const gpio_num_t *pins, bool *was, bool *swallow, TouchPoint &touch)
+{
+    s_parked.store(true);
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    s_parked.store(false);
+    if (s_touch_ready) {
+        s_touch.begin(bc::kTpInt, bc::kTpRst, bc::kPanelWidth, bc::kPanelHeight, board::TouchBus());
+        touch = {};
+    }
+    for (int i = 0; i < 3; ++i) {
+        swallow[i] = gpio_get_level(pins[i]) == 0;
+        was[i] = was[i] || swallow[i];
+    }
+}
+
 void WatchTask(void *)
 {
     const gpio_num_t pins[3] = {bc::kButtonUp, bc::kButtonDown, bc::kPwrButton};
     const uint32_t keys[3] = {LV_KEY_PREV, LV_KEY_NEXT, LV_KEY_ENTER};
     bool was[3] = {};
+    bool swallow[3] = {};  // a press that woke the chip: no event for it, its release included
     int64_t since[3] = {};
     TouchPoint touch;
     for (;;) {
+        if (s_park.load()) {
+            WaitParked(pins, was, swallow, touch);
+        }
         const int64_t now = esp_timer_get_time();
         for (int i = 0; i < 3; ++i) {
             const bool down = gpio_get_level(pins[i]) == 0;
             if (down == was[i]) {
+                continue;
+            }
+            if (swallow[i] && !down) {
+                swallow[i] = false;  // the waking press let go: nothing was sent for it, and nothing is now
+                was[i] = false;
                 continue;
             }
             const int64_t began = down ? now : since[i];
@@ -417,9 +450,33 @@ esp_err_t StartInput(bool *touch_ok)
         *touch_ok = s_touch_ready;
     }
     // Above LVGL's task (esp_lvgl_port's 4), so a press is read and ticked while a refresh holds LVGL's.
-    ESP_RETURN_ON_FALSE(xTaskCreate(WatchTask, "eink_input", 3072, nullptr, 5, nullptr) == pdPASS, ESP_ERR_NO_MEM, kTag,
+    ESP_RETURN_ON_FALSE(xTaskCreate(WatchTask, "eink_input", 3072, nullptr, 5, &s_watcher) == pdPASS, ESP_ERR_NO_MEM, kTag,
                         "input task");
     return ESP_OK;
+}
+
+void UnparkInput()
+{
+    s_park.store(false);
+    if (s_watcher != nullptr) {
+        xTaskNotifyGive(s_watcher);
+    }
+}
+
+bool ParkInput()
+{
+    if (s_watcher != nullptr) {
+        ulTaskNotifyValueClear(s_watcher, UINT32_MAX);  // a notification left by an Unpark with no park would end this park at once
+    }
+    s_park.store(true);
+    for (int i = 0; i < 20 && !s_parked.load(); ++i) {
+        vTaskDelay(pdMS_TO_TICKS(kWatchMs));  // its next poll sees the park
+    }
+    if (!s_parked.load()) {
+        UnparkInput();  // never parked in time: called off, so it can never park later with nobody to wake it
+        return false;
+    }
+    return true;
 }
 
 lv_group_t *Group()

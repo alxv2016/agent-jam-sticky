@@ -508,20 +508,37 @@ flowchart LR
 
 ## 6. Sleep and wake
 
-**The buttons wake the chip from light sleep and from deep sleep through EXT1, active low; motion on the IMU, polled
-while the chip is awake, wakes the panel from its own sleep.**
+**The buttons wake the chip from light sleep — through GPIO wake in our firmware — and from deep sleep through EXT1, active low; on
+the agent deck, moving the board wakes light sleep too, by the IMU polled; motion on the IMU, polled while the chip is awake,
+wakes the panel from its own sleep.**
 
 - **RTC GPIOs are GPIO0–21**, so EXT1 can wake on `PWR_BUTTON` (GPIO4), `BUTTON_UP` (GPIO5), `BUTTON_DOWN` (GPIO6),
   `BFG_INT` (GPIO7) and `TP_INT` (GPIO21), through `esp_sleep_enable_ext1_wakeup_io()` `[DS]`.
 - **Which buttons wake it is the firmware's choice** — Seeed's dashboard (`1a28b2a`) arms GPIO4 alone; our firmware
   and Seeed's peripheral demo (`4b7f9a1`) arm GPIO4, GPIO5 and GPIO6, any low, with their RTC pull-ups on `[FW]`
   `[SRC]`.
-- **Wait for GPIO4 to read high before arming it** — arming it while the button is still held wakes the board at once
-  `[FW]` `[DOC]`.
+
+### 6.1 Light sleep
+
+**The latch is driven high through it, the other outputs keep their level, and the buttons wake it by GPIO wake.**
+
 - **In light sleep, drive `PWR_HOLD` and `PWR_LOCK` high through `gpio_sleep_sel_en()`** — ESP-IDF's own sleep GPIO
   handling otherwise lets the latch pins go, and the board loses power on battery; USB masks it on the bench `[MEAS]`.
+- **Our firmware drives the latch so through each light sleep, and keeps the other outputs on their awake configuration with
+  `gpio_sleep_sel_dis()`** — the panel's and touch panel's power, the shared bus's chip selects, the card's power, charge enable,
+  the mic and the buzzer (`board::PrepareLightSleep`; STICKY_AGENT_DECK §13) `[FW]`; on battery the board stays on through it `[SEEN]` (the person,
+  2026-11-28, on a V2.0).
+- **Our firmware's light sleep wakes on the three buttons through GPIO wake, not EXT1** — `gpio_wakeup_enable()`, low level, armed
+  for each sleep and disarmed after, beside `esp_sleep_enable_gpio_wakeup()` `[FW]` `[SEEN]`.
 - **After light sleep, reset and re-initialise the GT911 and re-attach `TP_INT`** — the controller stays silent
   otherwise `[MEAS]`.
+
+### 6.2 Deep sleep and leaving
+
+**Every output is held, the buzzer silenced and the panel asleep before the chip goes; EXT1 wakes it, and a wake restarts it.**
+
+- **Wait for GPIO4 to read high before arming it** — arming it while the button is still held wakes the board at once
+  `[FW]` `[DOC]`.
 - **After an EXT1 wake, disable the wake source and return GPIO4 to a digital input** — it reads 0 while routed to the
   RTC mux `[FW]`.
 - **In deep sleep, hold every output with `gpio_hold_en()` and `gpio_deep_sleep_hold_en()`, and release the holds on
@@ -536,6 +553,17 @@ while the chip is awake, wakes the panel from its own sleep.**
   sleep or power-off, then waits 10 ms `[FW]`.
 - **Put the panel to sleep only after its refresh finishes, and give it a full refresh on wake** `[FW]`; the image
   stays on the glass with the panel unpowered `[DOC]`.
+
+### 6.3 The IMU
+
+**Its wake-up detector, latched and read over the bus, wakes the agent deck's light sleep; awake, it is polled every 200 ms.**
+
+- **The IMU wakes the agent deck from light sleep by polling, not by GPIO7** — the line is the gauge's too (§1.3), so the sleep
+  watcher reads the latched `WAKE_UP_SRC` (address `0x1B`, its `WU_IA` bit) over the bus every 50 ms. Arming writes the values that
+  put the accelerometer alone at 26 Hz in low power (`CTRL1_XL` `0x20`, `CTRL6_C` `0x10`, the gyro off), set the wake-up on the high-pass filtered acceleration (`SLOPE_FDS` set picks the HPF over the slope filter) at
+  `WK_THS` 2 — 62.5 mg at ±2 g, one sample (`WAKE_UP_THS`, `WAKE_UP_DUR` 0) — and latch it and route it to `INT1` (`TAP_CFG`
+  `0x91`, `MD1_CFG` `0x20`); disarming writes back 104 Hz. `INT1` is open-drain and active low from the probe on (`CTRL3_C` `0x74`), so it never drives the shared line high
+  (`devices::ArmMotionWake`, `MotionWoke`, `DisarmMotionWake`) `[DS]` `[FW]` `[?]`.
 - **Poll the IMU every 200 ms rather than take its interrupt**, while GPIO7 has no shared owner (§1). Motion counts
   from a 60 mg sum of axis deltas or 25 mg on one axis. Stillness counts under 20 mg and 8 mg held for 2 s `[MEAS]`
   `[?]`.
@@ -670,4 +698,5 @@ pinhole and openings on the bottom** `[DOC]`.
 | Whether the CH343P's Q4 on GPIO0 disturbs the sensor I2C bus when a serial monitor toggles DTR or RTS | Open | A logic analyser on GPIO0 while a monitor opens the port |
 | A frame's transfer with the card writing (§4.3), with a date and a build | Open | A refresh timed while the card writes |
 | The IMU motion thresholds in §6, with a date and a build | Open | The motion log on the board, picked up and set down |
+| The motion wake's `WK_THS` 2 (62.5 mg) in §6: a deck picked up wakes and a desk knocked does not, and the IMU's current at 26 Hz in low power | Open | The deck asleep on battery, picked up, slid and the desk knocked, on both boards; the current asleep with and without it |
 | The maker's datasheet for the FUET-5018 — only LCSC's listing was read (§4.2) | Open | The datasheet read, its resonance, rated voltage and current checked against the listing |

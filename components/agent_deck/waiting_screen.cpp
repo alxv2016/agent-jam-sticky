@@ -131,7 +131,7 @@ private:
                 continue;
             }
             char facts[96];
-            const uint32_t waited = lv_tick_diff(lv_tick_get(), item->opened_ms) / 1000;
+            const uint32_t waited = (model::NowMs() - item->opened_ms) / 1000;
             const char *kind = agent != nullptr && agent->parent != 0 ? (agent->kind[0] != '\0' ? agent->kind : "Sub-agent") : nullptr;
             rules::FormatWaiting(facts, sizeof facts, kind, agent != nullptr && agent->background, item->is_question ? "Question" : item->tool,
                                  waited);

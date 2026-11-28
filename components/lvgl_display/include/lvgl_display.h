@@ -71,6 +71,14 @@ void SetTemperatureSource(bool (*read)(float *celsius));
 // nullptr stops it.
 void SetFrameHook(void (*hook)());
 
+// LIGHT SLEEP (STICKY_AGENT_DECK §13). Pause: from another task, holding Lock(): the input watcher parked, LVGL's timers and tick
+// stopped and its task suspended, so nothing wakes the chip; the frame on the glass stays. Resume undoes it, the GT911 reset and a
+// button still down from the wake taken whole, its press reaching nothing. GlassAtRest: no refresh asked for and the panel in its
+// standby, so the glass holds its frame with nothing driving it — on LVGL's task.
+esp_err_t Pause();
+esp_err_t Resume();
+bool GlassAtRest();
+
 // Puts the controller into deep sleep: the frame on the glass stays. The next refresh wakes it with a reset.
 esp_err_t SleepPanel();
 

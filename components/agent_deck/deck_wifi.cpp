@@ -874,6 +874,11 @@ void SetSession(LineFn on_line, SessionFn on_session)
     s_on_session = on_session;
 }
 
+bool WantsLvgl()
+{
+    return s.events != nullptr && uxQueueMessagesWaiting(s.events) > 0;
+}
+
 bool RaiseUse()
 {
     ++s_use;

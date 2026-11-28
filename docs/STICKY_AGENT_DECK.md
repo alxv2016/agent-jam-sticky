@@ -18,6 +18,7 @@ How the agent deck's screens are built on the Sticky. It covers the model and th
 | 10 | [The link](#10-the-link) | The bridge's records in and the answers out on the cable: the line, the protocol, the role, the lost link, the mock |
 | 11 | [The battery, the settings kept and the clock](#11-the-battery-the-settings-kept-and-the-clock) | The gauge read, the settings in NVS, the RTC in UTC and the time zone, setting the time |
 | 12 | [Wi-Fi](#12-wi-fi) | Joining the Mac's network from the deck on the cable, the network kept and rejoined, the joined page's facts, SNTP, the constants; the pairing and the link over Wi-Fi |
+| 13 | [Auto sleep](#13-auto-sleep) | When the deck light-sleeps on battery, how it settles, what wakes it, the waking press, the board's pins through sleep |
 
 ---
 
@@ -351,7 +352,7 @@ The deck's home is the root; the hardware test is `hw.home`, which the console's
 | Item | Status | Unblocked by |
 | --- | --- | --- |
 | The pairing and the link over Wi-Fi (§12.6, §12.7) on a V1.0, and the handshake's own time on the Sticky | Open | A pairing on a V1.0; the server's log of a handshake |
-| Auto sleep is kept but nothing follows it: the glass does not sleep by it | Open | The logic port's sleep stage, and the person on how the deck sleeps |
+| Auto sleep's light sleep (§13) beyond what the V2.0 showed on battery — the deck stays on through it, a button and moving it wake it, the sleep mark shows (the person, 2026-11-28: "can confirm auto sleep and motion works") `[SEEN]`: a request waking the deck over Wi-Fi, the session kept through a sleep, a desk knocked not waking it, what it saves, and all of it on a V1.0 | Open | The deck left on battery with Auto sleep at 5 min, on the V2.0 and a V1.0, a request sent while it sleeps |
 
 ---
 
@@ -422,7 +423,7 @@ them and starts the battery's timer. The clock's place is empty until the time i
 - **Power writes a change still waiting at once** — `store::Flush()` runs before the leave frame, so the last press is kept.
 - **A value kept off its range loads as the nearest one the setting offers** — Auto sleep to its step of five, the zone to the list's
   last; one never kept starts as the model's own.
-- **Auto sleep is kept, but nothing follows it yet** (§9).
+- **Auto sleep sets the quiet after which the deck light-sleeps on battery** (§13).
 
 ### 11.3 The clock
 
@@ -606,4 +607,59 @@ the agent deck's `net_server`, ported unchanged but for its names; `agent_deck.c
   is out, the cable put back taking the link again, and a pairing made again after Forget. The deck joined with 63,399 B of internal
   RAM free, its largest block 31,744 B, and a TLS 1.2 session from the Mac reached the challenge. A bridge whose process has lost
   its local network fails every connect with `No route to host` while the deck answers; restarting the bridge restores it.
+
+## 13. Auto sleep
+
+**On battery, once Auto sleep's quiet has passed with no agent working or waiting on the person, the deck brings its mascot to rest,
+draws the glass in full and light-sleeps with its Wi-Fi link kept; a button wakes it, as do moving it, the cable and a request or
+question over Wi-Fi.**
+The glass keeps its frame with nothing driving it, as e-paper does, so the deck says it is asleep by a still mascot (the person,
+2026-11-27) and, on home, the sleep mark `spacing.md` to the right of the link indicator, the follow-up Sticky's `sleep.png` on the
+40 px glyph box through `marks/make_marks.py` (`widgets::MakeSleepIndicator`; the person, 2026-11-28). It is the agent deck's idle mode without the backlight's dim. `deck_idle.cpp` runs it; `rules::SleepDue` is its
+rule.
+
+### 13.1 The quiet and settling
+
+- **The quiet** — no key and no touch (LVGL's own count), and no news that counts: a request or question, the link announced, an
+  agent added. An agent's record resent, usage and the settings do not count. The deck looks once a second (`idle::kLookMs`).
+- **Never on the cable** — no power on the USB cable (`devices::UsbPresent`, VIN read through its divider) and the bridge not heard
+  on it within 5 s; an agent working or waiting on the person, or a request waiting, keeps it up too, and so does an open overlay — a dialog, a select sheet — since sleep never loses work (DESIGN → Accessibility).
+- **Settling** — the quiet passed, the mascot goes to its rest pose and the sleep mark shows (`home::Rest`), the glass is drawn in full, and after at
+  least `idle::kSettleMs`, 1.5 s, with the panel resting (`lvgl_display::GlassAtRest`), or 10 s at most, the deck sleeps. A key, a
+  touch or news meanwhile keeps it up.
+
+### 13.2 Asleep and waking
+
+- **Asleep** — the deck's awake lock let go, LVGL's timers and tick stopped and its task suspended, the input watcher parked
+  (`lvgl_display::Pause`), and power management sleeps the chip from the idle task between wakes. A watcher task looks every 50 ms
+  (`idle::kWatchMs`) for a button down, the deck moved, the bridge on the cable, a line queued or the radio's news, and reads the cable's voltage
+  every second.
+- **What wakes it** — a button, whose press reaches nothing, its release included (DESIGN → Focus and input): the input watcher
+  takes a button still down at the wake whole, and the GT911 is reset, silent after light sleep otherwise. Moving the deck wakes it
+  with nothing to take: the IMU's wake-up detector, armed as the deck sleeps (`devices::ArmMotionWake`, STICKY_HARDWARE_SPECS §6),
+  read by the watcher at each look; without the IMU the buttons alone wake it (the person, 2026-11-28). The cable wakes it and
+  keeps it up. A line or the radio wakes LVGL's task only: a request or question wakes the deck through its news, anything else lets
+  the deck sleep again after the settle (`idle::kSettleMs`), the glass drawn in full again first if a partial refresh drew on it.
+- **Waking, the page is right at once** (the person, 2026-11-27: the times "should come from realtime clock") — the elapsed words, a
+  state's time and a request's wait, count from `model::NowMs()`, which the deck gives esp_timer's clock: it runs on through light
+  sleep, where LVGL's tick stands still. A wake that counts redraws the page and reads the clock from the RTC at once
+  (`home::Rest(false)`), not at the next 5 s tick, and the sleep mark goes with that first frame. While asleep, the glass keeps the
+time and the link's face it last drew.
+- **The bridge's pings are dropped while asleep** (`agent_deck.cpp` `OnSessionLine`): each would wake LVGL's task for nothing, and
+  in a minute they would fill the queue the next request needs. LVGL's tick stands still asleep, so the link is not taken for gone.
+
+### 13.3 Power management and the board
+
+- **Power management** — `sdkconfig.defaults` sets `CONFIG_PM_ENABLE` and tickless idle; `esp_pm_configure` runs at kReady, 240 MHz
+  to 40 MHz with light sleep, its `deck_awake` lock held whenever the deck is awake, so the CPU stays at 240 MHz and nothing sleeps
+  until the deck lets it. The watcher's stack is in PSRAM, so it never sleeps the chip itself. The CPU stays powered in light sleep
+  (`CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP` off): powering it down needs about 18 KB of internal RAM for its retention, and on the
+  V2.0 its set-up failed with the radio and TLS in it. The ring buffer's interrupt-side functions run from flash
+  (`CONFIG_RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH`, as the agent deck sets it; the UART's interrupt is not in IRAM): it frees 2.8 KB
+  of internal RAM, more than power management's own 1.7 KB (`idf.py size`, DIRAM, 2026-11-27).
+- **The board through sleep** — the latch is driven high by its own sleep configuration (`gpio_sleep_sel_en`), as measured: let go,
+  it would drop the board's power on battery (STICKY_HARDWARE_SPECS §6). The panel's and the touch panel's power, the shared bus's
+  chip selects and the other outputs keep their awake level (`gpio_sleep_sel_dis`); `board::PrepareLightSleep` does both. The three buttons are armed to wake it, any low, for each sleep and disarmed after.
+- **The tests** — `deck_link_lvgl_test.cpp` checks `rules::SleepDue`, `SettleDone`, `IsPing`, and what ended a sleep and whether it wakes the deck (`rules::WokeBy`, `WakesDeck`) `[HOST]`; the host has no power management, so the deck there
+  never sleeps. The sleep itself is left to the board: §9's open item.
 

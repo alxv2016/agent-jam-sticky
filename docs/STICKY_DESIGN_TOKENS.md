@@ -1212,7 +1212,10 @@ kit in places, and these are the places.
   only in the diff `[D]`. Its symbols are `IconAction::kPower` and `Glyph::kPower`, the foot's last icon button, `Turn off`, DESIGN → Exceptions → The icon
   button. It turns the deck off from `power_leave`'s sequence (APP_ARCHITECTURE §1). `widgets::MakeLinkIndicator(parent, up)` is the image itself in `text-primary`, no box, clickable or group member.
   `SetLinkIndicator(indicator, up)` swaps its face. A row that centres it vertically keeps either face centred. The deck's foot is the caller's
-  layout: the indicator on the left, the icon buttons flush right.
+  layout: the indicator on the left, the icon buttons flush right. **The sleep mark** is the follow-up Sticky's `sleep.png`, 44 × 44
+  art cut to 26 × 26 on the same box (`glyph_sleep`, the script's third source), additions only in the diff `[D]`:
+  `widgets::MakeSleepIndicator(parent)` makes it hidden and as the indicator is drawn, `SetSleepIndicator(indicator, asleep)` shows it;
+  home's foot holds the two in a row `spacing.md` apart (STICKY_AGENT_DECK §13).
 
 ### 14.3 The stacked status block and the network row
 

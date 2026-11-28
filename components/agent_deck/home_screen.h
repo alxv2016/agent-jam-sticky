@@ -27,6 +27,7 @@ struct Probe {
     lv_obj_t *settings = nullptr;
     lv_obj_t *power = nullptr;
     lv_obj_t *link = nullptr;
+    lv_obj_t *sleep = nullptr;
     lv_obj_t *dots = nullptr;
     lv_obj_t *dots_stop = nullptr;  // the page dots' stop in the walk: OK opens them, UP and DOWN turn the pages, OK closes them
     lv_obj_t *clock = nullptr;
@@ -35,5 +36,7 @@ struct Probe {
 Probe Look();
 // Ends the startup screen now, as its hold does: the carousel is built in its place. A test's and the bench's way past the 2 s.
 void HandOver();
+// The deck going to sleep (true): the mascot at rest; awake again (false): the page's move from its start (STICKY_AGENT_DECK §13).
+void Rest(bool on);
 
 }  // namespace agent_deck::home

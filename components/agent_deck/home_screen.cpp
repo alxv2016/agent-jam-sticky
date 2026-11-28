@@ -54,6 +54,7 @@ public:
     void Covered(bool covered);
     Probe Look() const;
     void HandOver();
+    void Rest(bool on);
 
 private:
     // --- The startup screen ---------------------------------------------------------------------------------------------------
@@ -128,6 +129,7 @@ private:
     int dots_count_ = 0;
     lv_obj_t *foot_ = nullptr;
     lv_obj_t *link_ = nullptr;
+    lv_obj_t *sleep_ = nullptr;  // the sleep mark beside the link, shown while the deck sleeps (STICKY_AGENT_DECK §13)
     lv_obj_t *wifi_ = nullptr;
     lv_obj_t *sound_ = nullptr;
     lv_obj_t *settings_ = nullptr;
@@ -150,6 +152,7 @@ private:
     // What the mascot has been told.
     MascotMove desired_ = MascotMove::kRest;
     bool desired_set_ = false;
+    bool resting_ = false;  // the deck going to sleep, or asleep: the mascot at rest (STICKY_AGENT_DECK §13)
     MascotMove reaction_ = MascotMove::kRest;
     bool has_reaction_ = false;
     int last_five_ = -1;
@@ -317,14 +320,18 @@ void Home::BuildCarousel()
     stage_.ToFront();
 }
 
-// The foot: the bridge link, an indicator, on the left edge; the icon buttons — Wi-Fi, sound, Settings, then Power last — flush to the right
+// The foot: the bridge link, an indicator, on the left edge, and the sleep mark `spacing.md` to its right while the deck sleeps; the icon buttons — Wi-Fi, sound, Settings, then Power last — flush to the right
 // edge, `spacing.sm` apart, the space between them.
 void Home::BuildFoot()
 {
     foot_ = Row(page_, dt::kSpacingContent);
     lv_obj_set_flex_align(foot_, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     ui::LetRingOut(foot_);
-    link_ = widgets::MakeLinkIndicator(foot_, model::LinkUp());
+    lv_obj_t *marks = Row(foot_, LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_column(marks, dt::kSpacingMd, 0);
+    link_ = widgets::MakeLinkIndicator(marks, model::LinkUp());
+    sleep_ = widgets::MakeSleepIndicator(marks);
+    widgets::SetSleepIndicator(sleep_, resting_);
     lv_obj_t *buttons = Row(foot_, LV_SIZE_CONTENT);
     lv_obj_set_style_pad_column(buttons, dt::kSpacingSm, 0);
     ui::LetRingOut(buttons);
@@ -471,8 +478,7 @@ void SubAgentFacts(lv_obj_t *column, const Agent &agent)
 
 void Home::BuildAgent(const Agent &agent)
 {
-    const uint32_t now = lv_tick_get();
-    const uint32_t seconds = agent.since_s + lv_tick_diff(now, model::AgentReceivedMs(agent.id)) / 1000;
+    const uint32_t seconds = agent.since_s + (model::NowMs() - model::AgentReceivedMs(agent.id)) / 1000;
     char state[40];
     rules::FormatState(state, sizeof state, agent.state, agent.limit != model::Limit::kNone && agent.state == AgentState::kDone, seconds);
     chip_ = BuildChip(state, false);
@@ -596,13 +602,34 @@ void Home::UpdateLink()
     widgets::SetLinkIndicator(link_, model::LinkUp());
 }
 
+// The deck going to sleep: the mascot to its rest pose at once, so the glass keeps a still one; waking, the page's move from its start.
+void Home::Rest(bool on)
+{
+    if (resting_ == on) {
+        return;
+    }
+    resting_ = on;
+    if (sleep_ != nullptr) {
+        widgets::SetSleepIndicator(sleep_, on);  // drawn in the settling's full refresh, gone with the first frame awake
+    }
+    if (stage_.Built() && active_ && !covered_) {
+        UpdateMascot(true);
+    }
+    if (!on && active_) {
+        Refresh(false);   // waking: the elapsed words counted on through the sleep (model::NowMs), drawn now
+        clock_.Update();  // and the clock read from the RTC now, not at the next tick
+    }
+}
+
 // Which move the page's mascot plays, and how it gets there: a page turned to starts it from the beginning; a record on the page on view
 // asks for it, the one playing finishing first; a reaction plays once between.
 void Home::UpdateMascot(bool turned)
 {
     MascotMove move = MascotMove::kIdle;
     bool previous = false;
-    if (standby_) {
+    if (resting_) {
+        move = MascotMove::kRest;  // the deck asleep: a still mascot, the glass's last frame (the person, 2026-11-27)
+    } else if (standby_) {
         move = MascotMove::kIdleInPlace;  // the idle kept in its column, silent: no walk and no skip across Connect
     } else if (const Agent *agent = CurrentAgent()) {
         move = rules::AgentMove(agent->state, agent->background, agent->limit != model::Limit::kNone, (lv_tick_get() / 1000) % 2 != 0);
@@ -910,7 +937,7 @@ void Home::OnTick(lv_timer_t *t)
     Home *home = static_cast<Home *>(lv_timer_get_user_data(t));
     const Agent *agent = home->CurrentAgent();
     if (agent != nullptr && home->chip_label_ != nullptr) {
-        const uint32_t seconds = agent->since_s + lv_tick_diff(lv_tick_get(), model::AgentReceivedMs(agent->id)) / 1000;
+        const uint32_t seconds = agent->since_s + (model::NowMs() - model::AgentReceivedMs(agent->id)) / 1000;
         char state[40];
         rules::FormatState(state, sizeof state, agent->state, agent->limit != model::Limit::kNone && agent->state == AgentState::kDone,
                            seconds);
@@ -992,6 +1019,7 @@ Probe Home::Look() const
     p.settings = settings_;
     p.power = power_;
     p.link = link_;
+    p.sleep = sleep_;
     p.dots = dots_;
     p.clock = clock_.Label();
     p.mascot = stage_.Built() ? stage_.Rig().root : nullptr;
@@ -1011,5 +1039,6 @@ void Exit() { s_home.Exit(); }
 void Covered(bool covered) { s_home.Covered(covered); }
 Probe Look() { return s_home.Look(); }
 void HandOver() { s_home.HandOver(); }
+void Rest(bool on) { s_home.Rest(on); }
 
 }  // namespace agent_deck::home

@@ -60,6 +60,19 @@ esp_err_t ReadBattery(Battery *out);
 // running on the Mac (STICKY_AGENT_DECK §12).
 bool UsbPresent();
 
+// Light sleep's board side, for a feature that sleeps the chip (board.h; STICKY_AGENT_DECK §13): the pins kept through it and the GPIO
+// wake, once; the buttons armed to wake it and disarmed after; whether one is down.
+esp_err_t PrepareLightSleep();
+esp_err_t ArmButtonWake();
+void DisarmButtonWake();
+bool AnyButtonDown();
+// The motion wake (STICKY_HARDWARE_SPECS §6): the IMU's accelerometer alone at 26 Hz in low power, its wake-up detector latched; whether
+// it fired since the last look, read over the bus — GPIO7 is shared with the gauge, so it is polled, not taken as an interrupt — which
+// clears it; and the IMU back to 104 Hz for the awake deck, every write tried. Not supported without the IMU: the buttons alone wake the deck.
+esp_err_t ArmMotionWake();
+bool MotionWoke();
+void DisarmMotionWake();
+
 // --- PCF8563 -----------------------------------------------------------------------------------------------------
 
 // The RTC's registers as they are: UTC, as SetUtc writes them (STICKY_AGENT_DECK §11). ESP_FAIL while its oscillator-stop flag says it

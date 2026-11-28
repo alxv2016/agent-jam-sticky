@@ -754,6 +754,26 @@ void TestZones()
     tzset();
 }
 
+// The deck's time (STICKY_AGENT_DECK §13): the clock the model is given, which on the board runs through light sleep, stamps an agent's
+// record; with none, LVGL's tick.
+uint32_t s_fake_clock_ms = 0;
+uint32_t FakeClock() { return s_fake_clock_ms; }
+
+void TestClock()
+{
+    std::printf("the deck's time\n");
+    s_fake_clock_ms = 1'000'000;
+    model::SetClock(FakeClock);
+    Check(model::NowMs() == 1'000'000, "the clock given is the deck's time");
+    model::SetAgent(Agent(9, 0, "clocked", model::AgentState::kWorking));
+    Check(model::AgentReceivedMs(9) == 1'000'000, "an agent's record is stamped by it");
+    s_fake_clock_ms += 3'600'000;  // an hour asleep: LVGL's tick stood still, this clock did not
+    Check(model::NowMs() - model::AgentReceivedMs(9) == 3'600'000, "so its time counts on through a sleep");
+    model::SetClock(nullptr);
+    Check(model::NowMs() == lv_tick_get(), "with no clock given, LVGL's tick");
+    model::RemoveAgent(9);
+}
+
 int main()
 {
     lv_init();
@@ -766,6 +786,7 @@ int main()
     TestDayPlays();
     TestInPsram();
     TestZones();
+    TestClock();
     std::printf("%d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

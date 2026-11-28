@@ -66,3 +66,14 @@ CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
 CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA=y
 CONFIG_MBEDTLS_DYNAMIC_FREE_CA_CERT=y
 CONFIG_MDNS_TASK_CREATE_FROM_SPIRAM=y
+
+# Auto sleep (STICKY_AGENT_DECK §13): power management with light sleep from the idle task, as the agent deck sets it. The deck holds a
+# CPU_FREQ_MAX lock whenever it is awake, so the CPU stays at 240 MHz and nothing sleeps until Auto sleep lets it go on battery.
+CONFIG_PM_ENABLE=y
+CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+# The CPU stays powered in light sleep: powering it down needs its retention memory, about 18 KB of internal RAM the radio and TLS
+# want, and with them in it its set-up failed on the V2.0 ("Failed to enable CPU power down during light sleep").
+CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP=n
+# The ring buffer's interrupt-side functions run from flash, as the agent deck sets it: no interrupt that uses one — the UART's — runs
+# from IRAM here (CONFIG_UART_ISR_IN_IRAM off), and the internal RAM it frees pays for power management's own.
+CONFIG_RINGBUF_PLACE_ISR_FUNCTIONS_INTO_FLASH=y

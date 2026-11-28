@@ -1541,7 +1541,7 @@ serves, reached and used by the keys and by touch.
   padlock, a check for a row's facts line, a select chevron and the open and slashed eye, each cut to a box of its own.
   The deck's own art adds four more images on the same box: Wi-Fi and Settings, which the icon button takes (DESIGN →
   Exceptions → The icon button), and the bridge link's two faces, up and down, which only the link indicator draws (DESIGN →
-  Exceptions → The link indicator). Each is in its words' colour or a button's, never a grey. Any other glyph needs the person's yes and a place here.
+  Exceptions → The link indicator). The follow-up Sticky's art adds one, the sleep glyph the indicator has beside it while the deck sleeps. Each is in its words' colour or a button's, never a grey. Any other glyph needs the person's yes and a place here.
 - **Status line** — news that asks nothing, as plain words under the title. It is `spacing.list-row-height` high and
   `spacing.content` wide, in `caption`, left, wrapped to two lines and never cut. Copy is 60 characters at most: past them LVGL
   ends the second line in dots and the log says so. It has no glyph, no box, no fill and no edge, so nothing about it can be taken
@@ -1681,6 +1681,8 @@ serves, reached and used by the keys and by touch.
 - **The first button press shows the focus ring and moves nothing**; the next moves it, and focus wraps at the ends of
   a list. With no ring on the glass — a screen just opened, a sheet or a dialog opened by touch, or after a touch — the first UP, DOWN or OK rings the focused control and moves and presses nothing. Only the next acts. So the first OK never presses what the person cannot see is chosen. The press still ticks. When the focused control is off the
   glass, the first press rings the first control in view instead. A control open for editing takes its keys at once.
+- **The press that wakes a sleeping deck only wakes it** — it reaches no control, its release included, so a deck thought idle
+  never answers or turns a page by it; the next press works as ever (the person, 2026-11-27; STICKY_AGENT_DECK §13).
 - **A touch shows no ring and drops the one showing** — the ring is the buttons'. The place stays: the next button press
   rings the control the finger last pressed, and walks on from there.
 - **A press acts on the lift, on the control** — a finger that slides off what it pressed, past its hit area and
@@ -1883,6 +1885,10 @@ The bridge's link, up or down, shown by a glyph alone in the agent deck's foot.
   button box, out of the focus group" (2026-11-25). The two faces differ by shape — a whole chain and a broken one — never by
   a grey.
 - **Where it stops:** the agent deck's home foot, and nowhere else. It takes no press, no focus and no ring, and has no hit area. It stands on the foot's left edge, the icon buttons flush to its right, so no ring reaches it (Focus and input).
+- **The sleep mark:** while the deck sleeps, a third glyph alone stands `spacing.md` to the indicator's right, centred on it, drawn as
+  the indicator is — the follow-up Sticky's sleep art, 26 px of ink on the `spacing.icon` box. Only home's foot has it: a deck that
+  sleeps on another page shows only a still mascot, where the page has one. It goes with the first frame awake (the person, 2026-11-28: "give more space between the
+  link and sleep icon").
 
 ### Claude's mascot on the deck's screens
 

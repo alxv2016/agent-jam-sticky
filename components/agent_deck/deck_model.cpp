@@ -165,7 +165,7 @@ void SetAgent(const Agent &agent)
     }
     slot->used = true;
     slot->agent = agent;
-    slot->received_ms = lv_tick_get();
+    slot->received_ms = NowMs();
     CloseUp();
     Tell(change);
 }
@@ -204,7 +204,7 @@ bool OpenRequest(const Request &request)
     item->body.assign(body, length);
     item->cut = request.cut || std::strlen(body) > kBodyBytes;
     item->seq = ++s_seq;
-    item->opened_ms = lv_tick_get();
+    item->opened_ms = NowMs();
     Tell({Event::kRequestOpened, request.id});
     return true;
 }
@@ -232,7 +232,7 @@ bool OpenQuestion(const Question &question)
     }
     item->multi = question.multi;
     item->seq = ++s_seq;
-    item->opened_ms = lv_tick_get();
+    item->opened_ms = NowMs();
     Tell({Event::kRequestOpened, question.id});
     return true;
 }
@@ -375,6 +375,18 @@ const Agent *FindAgent(uint16_t id)
 {
     const Slot *slot = SlotOf(id);
     return slot != nullptr ? &slot->agent : nullptr;
+}
+
+ClockFn s_clock = nullptr;
+
+void SetClock(ClockFn now_ms)
+{
+    s_clock = now_ms;
+}
+
+uint32_t NowMs()
+{
+    return s_clock != nullptr ? s_clock() : lv_tick_get();
 }
 
 uint32_t AgentReceivedMs(uint16_t id)

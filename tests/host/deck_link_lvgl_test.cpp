@@ -118,6 +118,47 @@ void TestHello()
 
 }
 
+// What ended a sleep, and whether it wakes the deck: a button over everything, motion next, then the cable, then work.
+void TestWokeBy()
+{
+    std::printf("auto sleep's wake\n");
+    using rules::Woke;
+    Check(rules::WokeBy(false, false, false, false) == Woke::kNone, "nothing: asleep still");
+    Check(rules::WokeBy(true, true, true, true) == Woke::kButton, "a button over everything: its press is taken whole");
+    Check(rules::WokeBy(false, true, true, true) == Woke::kMotion, "the deck moved, over the cable and work");
+    Check(rules::WokeBy(false, false, true, true) == Woke::kCable, "the cable, over work");
+    Check(rules::WokeBy(false, false, false, true) == Woke::kWork, "a line or the radio alone");
+    Check(rules::WakesDeck(Woke::kButton) && rules::WakesDeck(Woke::kMotion) && rules::WakesDeck(Woke::kCable),
+          "a button, motion and the cable wake the deck");
+    Check(!rules::WakesDeck(Woke::kWork) && !rules::WakesDeck(Woke::kNone), "work wakes only LVGL's task: a request wakes the deck by its news");
+}
+
+// Auto sleep's rule (rules::SleepDue; STICKY_AGENT_DECK §13): the quiet passed, on battery, no agent busy and nothing for LVGL's task.
+void TestSleepDue()
+{
+    std::printf("auto sleep's rule\n");
+    constexpr uint32_t kFive = 5 * 60 * 1000;
+    Check(rules::SleepDue(kFive, kFive, true, false, false), "five quiet minutes on battery, nothing busy: the deck sleeps");
+    Check(!rules::SleepDue(kFive - 1, kFive, true, false, false), "a millisecond short: awake");
+    Check(!rules::SleepDue(kFive, kFive, false, false, false), "the cable or the bridge on it: never");
+    Check(!rules::SleepDue(kFive, kFive, true, true, false), "an agent working or waiting on the person: never");
+    Check(!rules::SleepDue(kFive, kFive, true, false, true), "a line or the radio waiting for LVGL: not yet");
+    // Settling: the full refresh given its least time, then the panel at rest, or its most time whatever the panel says.
+    Check(!rules::SettleDone(1499, true, 1500, 10000), "under the least time: not yet, the panel at rest or not");
+    Check(rules::SettleDone(1500, true, 1500, 10000), "the least time and the panel at rest: sleep");
+    Check(!rules::SettleDone(9999, false, 1500, 10000) && rules::SettleDone(10000, false, 1500, 10000),
+          "the panel still driving: sleep only at the most time");
+    // The pings dropped while asleep: the bridge's ping alone, framed as the link frames it.
+    char ping[64];
+    const size_t n = link::Encode(ping, sizeof(ping), R"({"type":"ping"})");
+    const size_t prefix = std::strlen(link::kPrefix);
+    Check(rules::IsPing(ping + prefix, n - prefix), "a framed ping is a ping");
+    char ack[64];
+    const size_t m = link::Encode(ack, sizeof(ack), R"({"type":"ack","id":7})");
+    Check(!rules::IsPing(ack + prefix, m - prefix), "an ack is not");
+    Check(!rules::IsPing(R"(00000000 {"type":"ping"} )", 25) && !rules::IsPing("x", 1), "nor a ping with more after it, nor a stub");
+}
+
 // The link the hello names follows the line it goes on (STICKY_AGENT_DECK §12.7); run last, since the hello it asks for is a good line.
 void TestHelloLink()
 {
@@ -297,6 +338,8 @@ int main()
     TestFraming();
     TestHello();
     TestCableWins();
+    TestSleepDue();
+    TestWokeBy();
     TestRecords();
     TestDropped();
     TestRole();

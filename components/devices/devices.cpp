@@ -81,6 +81,24 @@ bool ProbeSht40()
     return ReadAmbient(&ambient) == ESP_OK;
 }
 
+// The LSM6DS3TR-C's registers this file writes, and the values awake and for the motion wake (STICKY_HARDWARE_SPECS §6).
+constexpr uint8_t kCtrl1Xl = 0x10, kCtrl2G = 0x11, kCtrl3C = 0x12, kCtrl6C = 0x15, kWakeUpSrc = 0x1B, kTapCfg = 0x58, kWakeUpThs = 0x5B,
+                  kWakeUpDur = 0x5C, kMd1Cfg = 0x5E;
+constexpr uint8_t kCtrl1XlAwake = 0x40;  // 104 Hz, ±2 g
+constexpr uint8_t kCtrl2GAwake = 0x40;   // 104 Hz, 250 dps
+constexpr uint8_t kCtrl3CAwake = 0x74;   // BDU, H_LACTIVE, PP_OD, IF_INC
+// Asleep: the accelerometer alone at 26 Hz in low power (XL_HM_MODE), the gyro off; the wake-up detector on the high-pass filtered
+// acceleration — SLOPE_FDS set picks the HPF over the slope filter — latched until WAKE_UP_SRC is read (TAP_CFG's INTERRUPTS_ENABLE,
+// SLOPE_FDS, LIR) and routed to INT1 (MD1_CFG's INT1_WU).
+constexpr uint8_t kCtrl1XlAsleep = 0x20;
+constexpr uint8_t kCtrl6CLowPower = 0x10;
+constexpr uint8_t kTapCfgWake = 0x91;
+constexpr uint8_t kMd1CfgWake = 0x20;
+// The threshold: WK_THS in steps of full scale / 64, 31.25 mg at ±2 g — 2 is 62.5 mg, STICKY_HARDWARE_SPECS §6's 60 mg of motion; one sample over it is
+// enough (WAKE_DUR 0). To be tuned on the board: a deck picked up wakes, a desk knocked should not.
+constexpr uint8_t kWakeThs = 2;
+constexpr uint8_t kWakeUpIa = 0x08;  // WAKE_UP_SRC's WU_IA
+
 bool ProbeImu()
 {
     if (AddDevice(bc::kAddrLsm6ds3, &s_imu) != ESP_OK) {
@@ -91,9 +109,11 @@ bool ProbeImu()
         ESP_LOGW(kTag, "IMU WHO_AM_I 0x%02X", who);
         return false;
     }
-    // Seeed's set-up: auto-increment with block data update; accelerometer and gyro at 104 Hz, ±2 g and 250 dps.
-    return WriteReg(s_imu, 0x12, 0x44) == ESP_OK && WriteReg(s_imu, 0x10, 0x40) == ESP_OK &&
-           WriteReg(s_imu, 0x11, 0x40) == ESP_OK;
+    // Seeed's set-up: auto-increment with block data update; accelerometer and gyro at 104 Hz, ±2 g and 250 dps. INT1 open-drain and
+    // active low (CTRL3_C's PP_OD, H_LACTIVE): it shares GPIO7 and its pull-up with the gauge's GPOUT, so it never drives the line high
+    // (STICKY_HARDWARE_SPECS §1.3).
+    return WriteReg(s_imu, kCtrl3C, kCtrl3CAwake) == ESP_OK && WriteReg(s_imu, kCtrl1Xl, kCtrl1XlAwake) == ESP_OK &&
+           WriteReg(s_imu, kCtrl2G, kCtrl2GAwake) == ESP_OK;
 }
 
 bool ProbeGauge()
@@ -364,6 +384,74 @@ esp_err_t ReadMotion(Motion *out)
 bool UsbPresent()
 {
     return board::UsbPresent();
+}
+
+esp_err_t PrepareLightSleep()
+{
+    return board::PrepareLightSleep();
+}
+
+esp_err_t ArmButtonWake()
+{
+    return board::ArmButtonWake();
+}
+
+void DisarmButtonWake()
+{
+    board::DisarmButtonWake();
+}
+
+bool AnyButtonDown()
+{
+    return board::AnyButtonDown();
+}
+
+esp_err_t ArmMotionWake()
+{
+    if (!s_present.imu) {
+        return ESP_ERR_NOT_SUPPORTED;  // no IMU: the buttons alone wake the deck, said once at start
+    }
+    // The gyro off, low power, 26 Hz, then the detector: one sample over the threshold, latched, on INT1.
+    constexpr struct {
+        uint8_t reg, value;
+    } kAsleep[] = {{kCtrl2G, 0x00},        {kCtrl6C, kCtrl6CLowPower}, {kCtrl1Xl, kCtrl1XlAsleep}, {kWakeUpDur, 0x00},
+                   {kWakeUpThs, kWakeThs}, {kTapCfg, kTapCfgWake},     {kMd1Cfg, kMd1CfgWake}};
+    for (const auto &w : kAsleep) {
+        const esp_err_t err = WriteReg(s_imu, w.reg, w.value);
+        if (err != ESP_OK) {
+            ESP_LOGE(kTag, "IMU motion wake: register 0x%02X: %s", w.reg, esp_err_to_name(err));
+            return err;
+        }
+    }
+    uint8_t src = 0;
+    return ReadRegs(s_imu, kWakeUpSrc, &src, 1);  // a wake latched while arming is let go: the deck is going to sleep still
+}
+
+bool MotionWoke()
+{
+    uint8_t src = 0;
+    return s_present.imu && ReadRegs(s_imu, kWakeUpSrc, &src, 1) == ESP_OK && (src & kWakeUpIa) != 0;
+}
+
+void DisarmMotionWake()
+{
+    if (!s_present.imu) {
+        return;
+    }
+    // Every write tried, whichever fails: a wake left routed and latched would hold GPIO7, the gauge's line too, low (STICKY_HARDWARE_SPECS
+    // §1.3), and a rate left at 26 Hz would starve the awake deck's readings.
+    constexpr struct {
+        uint8_t reg, value;
+    } kAwake[] = {{kMd1Cfg, 0x00}, {kTapCfg, 0x00}, {kCtrl6C, 0x00}, {kCtrl1Xl, kCtrl1XlAwake}, {kCtrl2G, kCtrl2GAwake}};
+    bool ok = true;
+    for (const auto &w : kAwake) {
+        ok = WriteReg(s_imu, w.reg, w.value) == ESP_OK && ok;
+    }
+    uint8_t src = 0;
+    ok = ReadRegs(s_imu, kWakeUpSrc, &src, 1) == ESP_OK && ok;  // the latch let go
+    if (!ok) {
+        ESP_LOGE(kTag, "the IMU not back to 104 Hz after the motion wake");
+    }
 }
 
 esp_err_t ReadBattery(Battery *out)

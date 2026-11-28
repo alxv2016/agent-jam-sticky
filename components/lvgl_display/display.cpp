@@ -806,6 +806,11 @@ int DitherPhase()
     return s_dither_phase;
 }
 
+bool GlassAtRest()
+{
+    return s_standby && !s_want_full;
+}
+
 void SetInverted(bool on)
 {
     if (s_inverted.exchange(on) == on) {

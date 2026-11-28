@@ -296,6 +296,44 @@ esp_err_t EnterDeepSleep(bool keep_panel_powered)
     return esp_deep_sleep_try_to_start();
 }
 
+esp_err_t PrepareLightSleep()
+{
+    // The latch driven high through light sleep by its own sleep configuration, as measured: let go, the board loses power on
+    // battery, which USB masks on the bench (STICKY_HARDWARE_SPECS §6).
+    for (gpio_num_t pin : {bc::kPwrHold, bc::kPwrLock}) {
+        ESP_RETURN_ON_ERROR(gpio_sleep_sel_en(pin), kTag, "latch %d sleep select", static_cast<int>(pin));
+        ESP_RETURN_ON_ERROR(gpio_sleep_set_direction(pin, GPIO_MODE_OUTPUT), kTag, "latch %d sleep output", static_cast<int>(pin));
+        ESP_RETURN_ON_ERROR(gpio_sleep_set_pull_mode(pin, GPIO_PULLUP_ONLY), kTag, "latch %d sleep pull-up", static_cast<int>(pin));
+    }
+    // ESP-IDF isolates every other pin in light sleep (CONFIG_PM_SLP_DISABLE_GPIO); these keep the level they have awake.
+    for (gpio_num_t pin : {bc::kEpPwrEn, bc::kTpPwrEn, bc::kEpCs, bc::kEpRst, bc::kSdD3, bc::kSdPwrEn, bc::kEnBatChg, bc::kPdmEn,
+                           bc::kBuzzerPwm}) {
+        ESP_RETURN_ON_ERROR(gpio_sleep_sel_dis(pin), kTag, "pin %d through sleep", static_cast<int>(pin));
+    }
+    return esp_sleep_enable_gpio_wakeup();
+}
+
+esp_err_t ArmButtonWake()
+{
+    for (gpio_num_t pin : {bc::kPwrButton, bc::kButtonUp, bc::kButtonDown}) {
+        ESP_RETURN_ON_ERROR(gpio_wakeup_enable(pin, GPIO_INTR_LOW_LEVEL), kTag, "button %d wake", static_cast<int>(pin));
+    }
+    return ESP_OK;
+}
+
+void DisarmButtonWake()
+{
+    for (gpio_num_t pin : {bc::kPwrButton, bc::kButtonUp, bc::kButtonDown}) {
+        gpio_wakeup_disable(pin);
+        gpio_set_intr_type(pin, GPIO_INTR_DISABLE);  // back to the plain input the watcher polls
+    }
+}
+
+bool AnyButtonDown()
+{
+    return gpio_get_level(bc::kPwrButton) == 0 || gpio_get_level(bc::kButtonUp) == 0 || gpio_get_level(bc::kButtonDown) == 0;
+}
+
 esp_err_t PowerOff()
 {
     PrepareToLeave();

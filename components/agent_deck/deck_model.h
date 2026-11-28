@@ -92,7 +92,7 @@ struct Item {
     uint8_t option_count = 0;
     bool multi = false;
     uint32_t seq = 0;                 // arrival order: the oldest has the lowest
-    uint32_t opened_ms = 0;           // lv_tick_get() when it was queued
+    uint32_t opened_ms = 0;           // NowMs() when it was queued
 };
 
 // What a change was, for a screen that heard it.
@@ -168,8 +168,15 @@ void SetListeners(DecisionFn decision, AnswerFn answer);
 size_t AgentCount();
 const Agent *AgentAt(size_t index);       // in the order the agents arrived
 const Agent *FindAgent(uint16_t id);
-// When the agent's record arrived (lv_tick_get()): its `since_s` counts on from there.
+// When the agent's record arrived (NowMs()): its `since_s` counts on from there.
 uint32_t AgentReceivedMs(uint16_t id);
+
+// THE DECK'S TIME (STICKY_AGENT_DECK §13): what the elapsed words — a state's time, a request's wait — count from. LVGL's tick, unless a
+// clock that keeps running through light sleep is given: on the board the deck gives esp_timer's, so on waking the words are right at
+// once, as the clock read from the RTC is (the person, 2026-11-27). The host tests keep LVGL's tick, which they drive.
+using ClockFn = uint32_t (*)();
+void SetClock(ClockFn now_ms);
+uint32_t NowMs();
 const Usage &GetUsage();
 bool UsageKnown();                         // a usage record has arrived
 bool LinkUp();

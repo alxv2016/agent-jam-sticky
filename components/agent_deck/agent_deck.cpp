@@ -6,6 +6,7 @@
 #include "answer_screens.h"
 #include "closed_page.h"
 #include "deck_flow.h"
+#include "deck_idle.h"
 #include "deck_link.h"
 #include "deck_mock.h"
 #include "deck_model.h"
@@ -114,9 +115,17 @@ void OnModel(const model::Change &change, void *)
 
 // A kBoardUp step, before anything is drawn: the settings kept, so the first frame shows them (STICKY_AGENT_DECK §11); the routes
 // reachable by the time home is (APP_ARCHITECTURE §3); the buzzer and the glass following Sound and Invert screen from then on.
+// The deck's time for its elapsed words: esp_timer's, which runs on through light sleep, where LVGL's tick stands still
+// (STICKY_AGENT_DECK §13).
+uint32_t MonotonicMs()
+{
+    return static_cast<uint32_t>(esp_timer_get_time() / 1000);
+}
+
 void AddRoutes()
 {
     store::Load();
+    model::SetClock(MonotonicMs);
     devices::SetMuted(!model::SoundOn());
     lvgl_display::SetInverted(model::InvertOn());  // before the first frame, so it is drawn as kept
     if (model::Subscribe(OnModel, nullptr) == 0) {
@@ -237,9 +246,15 @@ void OnLinkLine(char *line, size_t len)
 void OnSessionLine(const char *line, size_t len)
 {
     const size_t prefix = std::strlen(link::kPrefix);
-    if (len > prefix && std::strncmp(line, link::kPrefix, prefix) == 0) {
-        Hand(line + prefix, len - prefix, false);
+    if (len <= prefix || std::strncmp(line, link::kPrefix, prefix) != 0) {
+        return;
     }
+    // Asleep, the bridge's pings are dropped here: each would wake LVGL's task for nothing, and in a minute they would fill the queue
+    // the next request needs. LVGL's tick stands still while it sleeps, so the link is not taken for gone (STICKY_AGENT_DECK §13).
+    if (idle::Asleep() && rules::IsPing(line + prefix, len - prefix)) {
+        return;
+    }
+    Hand(line + prefix, len - prefix, false);
 }
 
 void OnSession(bool up)
@@ -358,6 +373,28 @@ void StartWifi()
     lvgl_display::Unlock();
 }
 
+// --- Auto sleep (STICKY_AGENT_DECK §13) ----------------------------------------------------------------------------------------------------
+
+// Work for LVGL's task while the deck sleeps: a line queued from the cable or the session, or the radio's news.
+bool WorkWaiting()
+{
+    return (s_incoming != nullptr && uxQueueMessagesWaiting(s_incoming) > 0) || wifi::WantsLvgl();
+}
+
+bool BridgeOnCable()
+{
+    const int64_t heard = s_cable_heard_us.load();
+    return heard != 0 && esp_timer_get_time() - heard < kBridgeSeenUs;
+}
+
+// A kReady step, after the link and the radio: the quiet looked at, and on battery the deck light-sleeps after it.
+void StartIdle()
+{
+    lvgl_display::Lock();
+    idle::Start(WorkWaiting, BridgeOnCable);
+    lvgl_display::Unlock();
+}
+
 }  // namespace
 
 void Install()
@@ -367,6 +404,7 @@ void Install()
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartKeeping);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartLink);
     app_hooks::OnBoot(app_hooks::Phase::kReady, StartWifi);
+    app_hooks::OnBoot(app_hooks::Phase::kReady, StartIdle);
 }
 
 }  // namespace agent_deck

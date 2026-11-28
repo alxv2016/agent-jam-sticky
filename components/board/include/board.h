@@ -50,6 +50,15 @@ bool UsbPresent();
 // `keep_panel_powered` — for a panel whose own sleep failed. Returns only on failure.
 esp_err_t EnterDeepSleep(bool keep_panel_powered = false);
 
+// LIGHT SLEEP (STICKY_HARDWARE_SPECS §6; STICKY_AGENT_DECK §13): once, before the first: the power latch driven high by its own sleep
+// configuration — let go, the board goes off on battery — and the other outputs that must keep their level, the panel's and the touch
+// panel's power, the shared bus's chip selects, kept on their awake configuration; and the GPIO wake enabled. Then, around each sleep, the three buttons
+// armed to wake it (any low) and disarmed after; and whether one is down now.
+esp_err_t PrepareLightSleep();
+esp_err_t ArmButtonWake();
+void DisarmButtonWake();
+bool AnyButtonDown();
+
 // Releases the power latch. On battery the rail falls and this never returns; on USB it restarts the chip, and
 // anything else returns ESP_ERR_TIMEOUT with the board still powered.
 esp_err_t PowerOff();

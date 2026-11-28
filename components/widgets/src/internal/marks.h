@@ -29,6 +29,7 @@ extern const lv_image_dsc_t widgets_mark_glyph_settings;    // 34 x 34
 extern const lv_image_dsc_t widgets_mark_glyph_power;       // 34 x 34: BYTE-90's art, the foot's last icon button
 extern const lv_image_dsc_t widgets_mark_glyph_link_on;     // 34 x 18
 extern const lv_image_dsc_t widgets_mark_glyph_link_off;    // 34 x 32
+extern const lv_image_dsc_t widgets_mark_glyph_sleep;       // 26 x 26: the follow-up Sticky's art, beside the link indicator
 // The Wi-Fi network row's and the dropdown's glyphs, each cut to a box of its own, not trimmed.
 extern const lv_image_dsc_t widgets_mark_glyph_signal_weak;    // 40 x 30, the three signal glyphs share one canvas
 extern const lv_image_dsc_t widgets_mark_glyph_signal_fair;    // 40 x 30

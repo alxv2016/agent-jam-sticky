@@ -23,4 +23,18 @@ void SetLinkIndicator(lv_obj_t *indicator, bool up)
     }
 }
 
+lv_obj_t *MakeSleepIndicator(lv_obj_t *parent)
+{
+    lv_obj_t *indicator = detail::NewMark(parent, &widgets_mark_glyph_sleep, dt::kColorTextPrimary, dt::kColorTextPrimary);
+    lv_obj_add_flag(indicator, LV_OBJ_FLAG_HIDDEN);
+    return indicator;
+}
+
+void SetSleepIndicator(lv_obj_t *indicator, bool asleep)
+{
+    if (lv_obj_has_flag(indicator, LV_OBJ_FLAG_HIDDEN) == asleep) {
+        lv_obj_set_flag(indicator, LV_OBJ_FLAG_HIDDEN, !asleep);
+    }
+}
+
 }  // namespace widgets
