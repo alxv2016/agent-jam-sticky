@@ -1,4 +1,4 @@
-// A carousel: onboarding, one card at a time (DESIGN → Components → The kit). One whole-width card fills the content column's height —
+// A carousel: the hardware test's kit demo, one card at a time (DESIGN → Components → The kit). One whole-width card fills the content column's height —
 // white inside a `spacing.stroke.default` outline, `rounded.lg`, its title in `display` and its words in `body`, `spacing.card-inset`
 // in — so nothing shifts from card to card; under it the page in words ("2 of 4", `caption` `text-secondary`) with the page dots
 // `spacing.md` after them, an indicator and never a control; in the footer three fixed slots, Back (outline, absent on the first card),

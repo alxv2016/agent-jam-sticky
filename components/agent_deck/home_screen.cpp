@@ -545,11 +545,17 @@ void Home::BuildStandby()
 
 // The page's one stop stands over its control, so the ring is the control's and the first press only shows it. A page with nothing to
 // press has no stop: the dots say where the person is, and the walk is theirs and the foot's (the person, 2026-11-27; DESIGN → Layout
-// → Paging). Hidden under the focus, the stop hands it to the dots, or with the overview alone to the foot's first icon.
+// → Paging). Hidden under the focus, the stop hands it to the dots, or with the overview alone to the foot's first icon. The dots take it
+// with no ring: theirs shows only once a key moves to them (the person, 2026-11-27), never because a control they followed went away.
 void Home::PlaceStop(lv_obj_t *over)
 {
-    router::SetHiddenHandingFocus(stop_, over == nullptr, Pages() >= 2 ? dots_stop_ : wifi_);
+    lv_obj_t *next = Pages() >= 2 ? dots_stop_ : wifi_;
+    const bool handing = over == nullptr && lv_group_get_focused(group_) == stop_;
+    router::SetHiddenHandingFocus(stop_, over == nullptr, next);
     if (over == nullptr) {
+        if (handing && next == dots_stop_ && lv_group_get_focused(group_) == dots_stop_) {
+            lv_obj_remove_state(dots_stop_, LV_STATE_FOCUS_KEY);
+        }
         return;
     }
     lv_obj_update_layout(page_);

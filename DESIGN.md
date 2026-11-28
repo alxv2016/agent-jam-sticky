@@ -1401,8 +1401,7 @@ serves, reached and used by the keys and by touch.
   button (words alone, `button-ghost`), which reads as a link. **A screen holds two boxed buttons at most** (the person,
   2026-11-27: "there should never be 3 buttons on screen"). A third option is the ghost button, a link with no box, or a
   small chip (`chip-small`) in the content's body under the words it acts on. It is never a third boxed button beside the
-  two or over them. The onboarding carousel's three slots (Back, Skip, Next) break it until its Skip is drafted as a ghost
-  button, and the footer thirds' widths below serve only those slots. A compact button is any of them as wide as its words. The standard one is `spacing.button-width` wide, `rounded.lg`, with a `spacing.stroke.default` edge reserved on every variant so none changes size. Its padding is `spacing.md` either side, inside the edge, in any button of a set width. In a compact one it is `spacing.lg`. Back in words, alone at a footer's left — the settings', the hardware test's — is the outline
+  two or over them. A compact button is any of them as wide as its words. The standard one is `spacing.button-width` wide, `rounded.lg`, with a `spacing.stroke.default` edge reserved on every variant so none changes size. Its padding is `spacing.md` either side, inside the edge, in any button of a set width. In a compact one it is `spacing.lg`. Back in words, alone at a footer's left — the settings', the hardware test's — is the outline
   button `spacing.button-back` wide. The words are centred and are never clipped. A half button's ten characters (180 px) are
   wider than the 170 px its padding leaves, so they sit over the padding, 11 px from the edge. A footer third's six
   (108 px) sit over 95 px, 9 or 10 px from it. A destructive action is the action button: its words and its dialog carry the danger, never a colour. A button may have a glyph before its words. The glyph is `spacing.icon` of art, its ink then `spacing.md` of white from the first letter, and the glyph and the words are centred as one group in the words' colour. A half button holds 7
@@ -1458,7 +1457,9 @@ serves, reached and used by the keys and by touch.
   `spacing.chip-small`, 36 px drawn: the light dither, black words in `title`, `rounded.lg`, `spacing.md` either side, with
   its hit area padded to `spacing.target` like any control drawn smaller. It is a reading — the deck's "2 working", an agent's state — and a focus stop only where its screen makes it one, as the home view's "1 needs you", which opens the oldest request. A reading has no ring, takes no press and is no stop. It has no chosen edge.
 - **Sticky** — one follow-up as a card: its tag and its words in `display` or `body`.
-- **Carousel** — onboarding, one card at a time. The card is white in a `spacing.stroke.default` outline, `rounded.lg`, filling
+- **Carousel** — the hardware test's kit demo, one card at a time; the app has no onboarding (the person, 2026-11-27). Its footer is
+  the one place a screen holds three boxed buttons, against the two-button rule (Button), and the footer thirds' sizes there are its
+  slots'. The card is white in a `spacing.stroke.default` outline, `rounded.lg`, filling
   the content's height, `spacing.card-inset` in. Its title is `display` and its words `body`, `spacing.pair-lg` under it. Its page
   in words ("2 of 4", `caption` `text-secondary`) stands with the page dots beside it, an indicator and never a control. Back, Skip
   and Next (Done on the last card) are stops in three fixed slots, a third of the content wide each. Back (outline) is absent on
@@ -2029,7 +2030,7 @@ The chosen option of a select sheet is marked by the check, without its word.
   keys that wake the board, a hint the glass cannot show otherwise.
 - **The frame left on the glass while the device sleeps** — the stickies, the lock screen or a blank glass — decided
   with the designs. The agent deck's frame while it is off, the chip `Off`, the mascot at rest and `Hold OK to turn on.`, is built as
-  drafted and not yet seen by the person.
+  drafted and seen by the person on the glass (2026-11-27: "its fine").
 - **The viewing distance** the sizes are set for — `hero`'s 60 px figures read at about 35 cm and `display` at about
   29 cm.
 - **The clock's own size** — the lock screen's clock takes a type size of its own, likely one of the 100, 120 and

@@ -700,7 +700,8 @@ void TestOverviewWorking()
     const home::Probe q = home::Look();
     Check(std::string(lv_label_get_text(lv_obj_get_child(q.chip, 0))) == "3 working", "three working: 3 working");
     Check(lv_obj_has_flag(q.stop, LV_OBJ_FLAG_HIDDEN), "a page with nothing to press has no stop: the walk skips it");
-    Check(Focused() == q.dots_stop && Ringed(q.dots_stop), "its control gone, the focus goes to the page dots, the ring with it");
+    Check(Focused() == q.dots_stop && !Ringed(q.dots_stop),
+          "its control gone, the focus goes to the page dots with no ring: theirs is the keys' alone, though the count wore one");
     Dump("home_working");
     DeckState();
     Settle();
