@@ -18,6 +18,7 @@ constexpr const char *kSound = "sound";            // 1 on, 0 off
 constexpr const char *kAutoSleep = "auto_sleep";   // minutes, model::kAutoSleepMin to kAutoSleepMax
 constexpr const char *kTimeZone = "time_zone";     // an index into rules::kTimeZones
 constexpr const char *kWifi = "wifi";              // the settings' Wi-Fi switch, 1 on
+constexpr const char *kInvert = "invert";          // Invert screen, 1 on
 
 lv_timer_t *s_save = nullptr;
 bool s_pending = false;  // a change waits for s_save
@@ -38,6 +39,7 @@ void Save(lv_timer_t *timer)
             {kAutoSleep, static_cast<uint8_t>(model::AutoSleepMinutes())},
             {kTimeZone, static_cast<uint8_t>(model::TimeZone())},
             {kWifi, static_cast<uint8_t>(model::WifiOn() ? 1 : 0)},
+            {kInvert, static_cast<uint8_t>(model::InvertOn() ? 1 : 0)},
         };
         for (const auto &k : keys) {
             if (err == ESP_OK) {
@@ -100,6 +102,9 @@ bool Load()
         }
         if (nvs_get_u8(nvs, kWifi, &v) == ESP_OK) {
             model::SetWifiOn(v != 0);
+        }
+        if (nvs_get_u8(nvs, kInvert, &v) == ESP_OK) {
+            model::SetInvertOn(v != 0);
         }
         nvs_close(nvs);
     } else {

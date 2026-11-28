@@ -105,7 +105,7 @@ enum class Event : uint8_t {
     kRequestAnswered, // answered on the deck; id, allow
     kLink,
     kSound,           // the sound setting changed
-    kSettings,        // Auto sleep, the time zone or the Wi-Fi switch changed
+    kSettings,        // Invert screen, Auto sleep, the time zone or the Wi-Fi switch changed
     kBattery,
     kWifi,            // the Wi-Fi record changed
     kStandby,         // the standby page's state changed
@@ -213,6 +213,10 @@ void SetTimeZone(int index);
 // The Wi-Fi switch of the settings. Off, the radio leaves its network (the saved one stays); the link is told (WifiAsk::kSwitch).
 bool WifiOn();
 void SetWifiOn(bool on);
+
+// Invert screen: the whole glass white on black, off at first (DESIGN → Colors → Inverted). The deck gives it to the display.
+bool InvertOn();
+void SetInvertOn(bool on);
 
 // The battery as the link reads it: -1 for no reading yet.
 struct Battery {

@@ -99,6 +99,15 @@ void NoteTyping() {}
 void RequestFull() { ++s_full_requests; }
 int s_dither_phase = 0;  // a test steps it as a full refresh would
 int DitherPhase() { return s_dither_phase; }
+bool s_inverted = false;  // Invert screen as the display holds it: Glass() draws the frame by it
+void SetInverted(bool on)
+{
+    if (s_inverted != on) {
+        s_inverted = on;
+        ++s_full_requests;
+    }
+}
+bool Inverted() { return s_inverted; }
 bool Lock(uint32_t) { return true; }  // one task on the host: the lock is always had
 void Unlock() {}
 void PlayCue(Cue cue)
@@ -315,7 +324,7 @@ std::vector<uint8_t> Glass()
     std::vector<uint8_t> out(kW * kH);
     for (int y = 0; y < kH; ++y) {
         for (int x = 0; x < kW; ++x) {
-            out[y * kW + x] = lvgl_display::OneBitWhite(s_l8[y * kW + x], kH - 1 - y, x) ? 255 : 0;
+            out[y * kW + x] = lvgl_display::OneBitWhite(s_l8[y * kW + x], kH - 1 - y, x, 0, lvgl_display::s_inverted) ? 255 : 0;
         }
     }
     return out;
@@ -1787,17 +1796,20 @@ SettingsStops TestSettingsPage()
     Check(Text("Studio") != nullptr && Text("Connected") != nullptr, "the joined network's row says Studio, Connected");
     Check(Is(Text("Studio"), ui::Type::kCaptionStrong) && Is(Text("Connected"), ui::Type::kCaptionRegular), "the settings' row: the name in caption-strong over its status in caption-regular");
 
-    // The rows: the two toggles together, the network, the dropdown, the slider, the reading — one column, each a target or more apart.
+    // The rows: the three toggles together, the network, the dropdown, the slider, the reading — one column, each a target or more apart.
     lv_obj_t *sound = lv_group_get_obj_by_index(s_group, 0);  // the toggle, the walk's first stop
     lv_obj_t *wifi_row = Text("Wi-Fi");
     lv_obj_t *net = ControlOf(Text("Studio"));
     lv_obj_t *zone = ControlOf(Text("Time zone"));
     lv_obj_t *battery_row = Text("Battery");
-    Check(Y(Text("Sound")) < Y(wifi_row) && Y(wifi_row) < Y(Text("Studio")) && Y(Text("Studio")) < Y(Text("Time zone")) &&
-              Y(Text("Time zone")) < Y(Text("Auto sleep")) && Y(Text("Auto sleep")) < Y(battery_row),
-          "in order: Sound, Wi-Fi, the network, Time zone, Auto sleep, Battery");
+    Check(Y(Text("Sound")) < Y(Text("Invert screen")) && Y(Text("Invert screen")) < Y(wifi_row) && Y(wifi_row) < Y(Text("Studio")) &&
+              Y(Text("Studio")) < Y(Text("Time zone")) && Y(Text("Time zone")) < Y(Text("Auto sleep")) && Y(Text("Auto sleep")) < Y(battery_row),
+          "in order: Sound, Invert screen, Wi-Fi, the network, Time zone, Auto sleep, Battery");
     lv_obj_t *sound_row = lv_obj_get_parent(Text("Sound"));
-    Check(Y(lv_obj_get_parent(wifi_row)) - Area(sound_row).y2 - 1 == dt::kSpacingMd, "the two toggles stand together, spacing.md apart");
+    lv_obj_t *invert_row = lv_obj_get_parent(Text("Invert screen"));
+    Check(Y(invert_row) - Area(sound_row).y2 - 1 == dt::kSpacingMd && Y(lv_obj_get_parent(wifi_row)) - Area(invert_row).y2 - 1 == dt::kSpacingMd,
+          "the three toggles stand together, spacing.md apart");
+    Check(Is(Text("Invert screen"), ui::Type::kCaption) && Text("Off") != nullptr, "Invert screen's name in caption, the toggle off at first");
     Check(Y(lv_obj_get_parent(Text("Auto sleep"))) - Area(zone).y2 - 1 == dt::kSpacingMd, "Auto sleep's name stands spacing.md under the Time zone card");
     Check(net != nullptr && lv_obj_get_height(net) == dt::kSpacingListRowHeight, "the network is the kit's 80 px row");
     CheckJoinedOnWhite(net, "the settings' joined network");
@@ -1827,26 +1839,29 @@ void TestSettingsWalk(SettingsStops &st)
     router::Ring(Focused());
     Settle();
     Dump("settings_ring_0");
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 7; ++i) {
         lv_group_focus_next(s_group);
         walk.push_back(Focused());
     }
     lv_obj_t *hardware = Button("Hardware test");
-    Check(Area(walk[1]).y1 < Y(Text("Studio")) && walk[2] == st.net && walk[3] == st.zone, "the walk: Sound, the Wi-Fi switch, the network, Time zone");
+    Check(Area(walk[1]).y1 > Y(Text("Sound")) && Area(walk[1]).y1 < Y(Text("Wi-Fi")) && Area(walk[2]).y1 < Y(Text("Studio")),
+          "the walk: Sound, the Invert screen switch, the Wi-Fi switch");
+    Check(walk[3] == st.net && walk[4] == st.zone, "then the network and Time zone");
     st.hardware = hardware;
-    Check(Area(walk[4]).y1 > Y(Text("Auto sleep")) && walk[5] == hardware && walk[6] == st.back, "then the slider, Hardware test and Back");
+    Check(Area(walk[5]).y1 > Y(Text("Auto sleep")) && walk[6] == hardware && walk[7] == st.back, "then the slider, Hardware test and Back");
     Check(hardware != nullptr && lv_obj_get_height(hardware) == dt::kSpacingListRowHeight && Is(Text("Hardware test"), ui::Type::kCaption),
           "Hardware test is the kit's list row, its words caption");
     lv_group_focus_next(s_group);
     Check(Focused() == sound, "and wraps to Sound");
 }
 
-// The rows page, whole rows a page: page 1 the six with Hardware test hidden, page 2 from Wi-Fi to Hardware test.
+// The rows page, whole rows a page: page 1 from Sound to Auto sleep, page 2 from Wi-Fi to Hardware test.
 void TestSettingsPages(const SettingsStops &st)
 {
     lv_obj_t *const sound = st.sound, *const hardware = st.hardware, *const wifi_row = st.wifi_row;
     Settle();
-    Check(!lv_obj_is_visible(hardware) && lv_obj_is_visible(sound), "page 1: the approved six, Hardware test on the next page");
+    Check(!lv_obj_is_visible(hardware) && !lv_obj_is_visible(Text("Battery")) && lv_obj_is_visible(sound) && lv_obj_is_visible(st.walk[5]),
+          "page 1: Sound to Auto sleep, Battery and Hardware test on the next page");
     lv_obj_t *lane_1 = nullptr;
     {
         lv_obj_t *lane = nullptr;  // the kit's scroll indicator: the one object `spacing.scroll-thumb` wide on the page
@@ -1860,7 +1875,7 @@ void TestSettingsPages(const SettingsStops &st)
         Check(lane != nullptr && !lv_obj_has_flag(lane, LV_OBJ_FLAG_HIDDEN), "the scroll indicator shows there is more");
         lane_1 = lane;
     }
-    CheckOneLeftEdge({"Sound", "Auto sleep", "Wi-Fi", "Battery"}, {"Studio", "Time zone"}, lane_1, st.net, "page 1");
+    CheckOneLeftEdge({"Sound", "Invert screen", "Wi-Fi", "Auto sleep"}, {"Studio", "Time zone"}, lane_1, st.net, "page 1");
     const int32_t wifi_on_page_1 = Y(wifi_row);
     router::Ring(hardware);
     Settle();
@@ -1869,23 +1884,40 @@ void TestSettingsPages(const SettingsStops &st)
     Check(Area(hardware).y2 < L::kAnswersTop - dt::kSpacingMd, "Hardware test ends clear of Back's ring");
     Dump("settings_page_2");
     CheckOneLeftEdge({"Wi-Fi", "Auto sleep", "Battery"}, {"Studio", "Time zone", "Hardware test"}, lane_1, st.net, "page 2");
-    router::Ring(st.walk[4]);
+    router::Ring(st.walk[5]);
     Settle();
     Check(lv_obj_is_visible(hardware), "the slider stands on both pages: back to it, the page stays");
+    router::Ring(st.walk[1]);
+    Settle();
+    Check(!lv_obj_is_visible(hardware) && Y(wifi_row) == wifi_on_page_1, "back to Invert screen is page 1, where it stands alone with Sound");
+    router::Ring(hardware);
+    Settle();
     router::Ring(sound);
     Settle();
     Check(!lv_obj_is_visible(hardware) && Y(wifi_row) == wifi_on_page_1, "back to Sound is page 1 again");
 }
 
-// The settings' own: Sound flips the model's setting the foot shares; the Wi-Fi switch tells the link.
+// The settings' own: Sound flips the model's setting the foot shares; Invert screen turns the glass; the Wi-Fi switch tells the link.
 void TestSettingsOwn(SettingsStops &st)
 {
     lv_obj_t *const sound = st.sound;
-    lv_obj_t *wifi_toggle = st.walk[1];
+    lv_obj_t *const invert = st.walk[1];
+    lv_obj_t *wifi_toggle = st.walk[2];
     PressOn(sound);
     Check(!model::SoundOn() && devices::Muted(), "Sound off turns the setting off, and mutes the whole buzzer");
     PressOn(sound);
     Check(model::SoundOn() && !devices::Muted(), "and on again, the buzzer with it");
+    const int fulls = s_full_requests;
+    PressOn(invert);
+    Settle();
+    Check(model::InvertOn() && lvgl_display::Inverted() && s_full_requests == fulls + 1,
+          "Invert screen on turns the glass white on black, as one full refresh");
+    Check(Focused() == invert && lv_obj_has_state(invert, LV_STATE_CHECKED) && Text("Invert screen") != nullptr,
+          "the toggle shows on and keeps the focus: the page is not built again");
+    Dump("settings_inverted");
+    PressOn(invert);
+    Settle();
+    Check(!model::InvertOn() && !lvgl_display::Inverted() && s_full_requests == fulls + 2, "and off again, as another full refresh");
     PressOn(wifi_toggle);
     Check(!model::WifiOn() && s_asked.ask == model::WifiAsk::kSwitch && s_asked.arg == 0, "the Wi-Fi switch off turns the setting off and tells the link");
     Settle();
@@ -2377,8 +2409,9 @@ void TestSwipeSettings()
     Settle();
     lv_obj_send_event(home::Look().settings, LV_EVENT_CLICKED, nullptr);
     Settle();
-    lv_obj_t *sound = lv_group_get_obj_by_index(s_group, 0);        // the walk: Sound's toggle, Wi-Fi's toggle, …
-    lv_obj_t *wifi_toggle = lv_group_get_obj_by_index(s_group, 1);
+    lv_obj_t *sound = lv_group_get_obj_by_index(s_group, 0);        // the walk: Sound's toggle, Invert screen's, Wi-Fi's, …
+    lv_obj_t *invert = lv_group_get_obj_by_index(s_group, 1);
+    lv_obj_t *wifi_toggle = lv_group_get_obj_by_index(s_group, 2);
     lv_obj_t *hardware = ControlOf(Text("Hardware test"));
     router::Ring(sound);
     Settle();
@@ -2394,7 +2427,12 @@ void TestSwipeSettings()
     s_at_ends = 0;
     Swipe(240, settings_y, 240, settings_y + 2 * dt::kTouchSwipeDistance);
     Check(!lv_obj_is_visible(hardware) && s_at_ends == 1, "a swipe down on the first page turns nothing, and the at-end cue says so");
-    lv_obj_t *slider = lv_group_get_obj_by_index(s_group, 4);
+    router::Ring(invert);
+    Settle();
+    Swipe(240, settings_y + 2 * dt::kTouchSwipeDistance, 240, settings_y);
+    Check(lv_obj_is_visible(hardware) && Focused() == wifi_toggle, "a swipe up from Invert screen, which page 2 hides, rings Wi-Fi's toggle");
+    Swipe(240, settings_y, 240, settings_y + 2 * dt::kTouchSwipeDistance);
+    lv_obj_t *slider = lv_group_get_obj_by_index(s_group, 5);
     router::Ring(slider);
     Settle();
     Swipe(240, settings_y + 2 * dt::kTouchSwipeDistance, 240, settings_y);
@@ -3675,6 +3713,74 @@ void TestKept()
     Advance(1100);
 }
 
+// The inverted settings with every toggle off and the network row disabled: the off thumb white on its one-in-eight track, the disabled
+// row's words darker than its face — the states the inverted table claims, drawn for a look.
+void TestSettingsInvertedOff()
+{
+    std::printf("the settings inverted, everything off\n");
+    SettingsState();
+    model::SetSoundOn(false);
+    model::SetWifiOn(false);
+    model::SetInvertOn(true);
+    Home();
+    Settle();
+    lv_obj_send_event(home::Look().settings, LV_EVENT_CLICKED, nullptr);
+    Settle();
+    Check(lvgl_display::Inverted() && Text("Wi-Fi off") != nullptr && lv_obj_has_state(lv_obj_get_parent(Text("Wi-Fi off")), LV_STATE_DISABLED),
+          "inverted, with Wi-Fi off: the network row disabled");
+    Dump("settings_inverted_off");
+    model::SetInvertOn(false);
+    model::SetWifiOn(true);
+    model::SetSoundOn(true);
+    Home();
+}
+
+// Invert screen kept as the other settings are, and the glass following it as it changes and as it loads.
+void TestKeptInvert()
+{
+    std::printf("Invert screen kept\n");
+    model::SetInvertOn(true);
+    Advance(1100);
+    Check(g_host_nvs.values["deck/invert"] == 1 && lvgl_display::Inverted(), "Invert screen kept as it changes, and the glass follows it");
+    model::SetInvertOn(false);
+    Advance(1100);
+    Check(g_host_nvs.values["deck/invert"] == 0 && !lvgl_display::Inverted(), "and off again");
+    g_host_nvs.values["deck/invert"] = 1;
+    Check(store::Load() && model::InvertOn() && lvgl_display::Inverted(), "kept on, it loads back on, and the glass with it");
+    model::SetInvertOn(false);
+    Advance(1100);
+}
+
+// Without the hardware test the rows still run past Back's ring: page 2 runs from Wi-Fi to Battery, and the walk and the swipe still
+// turn it. Run before the hardware test's routes are stood in for.
+void TestSettingsNoHardware()
+{
+    std::printf("the settings without the hardware test\n");
+    SettingsState();
+    Home();
+    Settle();
+    lv_obj_send_event(home::Look().settings, LV_EVENT_CLICKED, nullptr);
+    Settle();
+    lv_obj_t *invert = lv_group_get_obj_by_index(s_group, 1);
+    lv_obj_t *wifi_toggle = lv_group_get_obj_by_index(s_group, 2);
+    Check(Text("Hardware test") == nullptr && Text("Battery") != nullptr && !lv_obj_is_visible(Text("Battery")),
+          "no Hardware test row, and Battery on page 2: the rows still run past Back");
+    router::Ring(invert);
+    Settle();
+    const int settings_y = Y(Text("Settings")) + dt::kSpacingMd;
+    Swipe(240, settings_y + 2 * dt::kTouchSwipeDistance, 240, settings_y);
+    Check(lv_obj_is_visible(Text("Battery")) && !lv_obj_is_visible(Text("Sound")) && Focused() == wifi_toggle,
+          "a swipe up shows page 2, Wi-Fi to Battery, and the ring leaves Invert screen for Wi-Fi's toggle");
+    Check(Area(Text("Battery")).y2 < L::kAnswersTop - dt::kSpacingMd, "Battery ends clear of Back's ring");
+    s_at_ends = 0;
+    Swipe(240, settings_y + 2 * dt::kTouchSwipeDistance, 240, settings_y);
+    Check(s_at_ends == 1 && lv_obj_is_visible(Text("Battery")), "past the last page nothing turns, and the at-end cue says so");
+    router::Ring(invert);
+    Settle();
+    Check(!lv_obj_is_visible(Text("Battery")) && lv_obj_is_visible(Text("Sound")), "the walk back to Invert screen shows page 1");
+    Home();
+}
+
 }  // namespace
 
 int main()
@@ -3694,11 +3800,6 @@ int main()
         std::printf("home did not build\n");
         return 1;
     }
-    // The hardware test's home and Display's routes, stood in for: the deck reaches them by id alone.
-    constexpr router::Route kHardware[] = {{"hw.home", router::NoParam<HardwareStub>},
-                                           {"hw.display", router::NoParam<HardwareStub>},
-                                           {"hw.display.grays", router::NoParam<HardwareStub>}};
-    router::AddRoutes({kHardware, sizeof(kHardware) / sizeof(kHardware[0])});
     Settle();
     TestSplash();
     TestOverview();
@@ -3711,7 +3812,14 @@ int main()
     TestClosed();
     TestCovered();
     TestStageOutlivesItsMascot();
+    TestSettingsNoHardware();
+    // The hardware test's home and Display's routes, stood in for from here: the deck reaches them by id alone.
+    constexpr router::Route kHardware[] = {{"hw.home", router::NoParam<HardwareStub>},
+                                           {"hw.display", router::NoParam<HardwareStub>},
+                                           {"hw.display.grays", router::NoParam<HardwareStub>}};
+    router::AddRoutes({kHardware, sizeof(kHardware) / sizeof(kHardware[0])});
     TestSettings();
+    TestSettingsInvertedOff();
     TestWifi();
     TestWifiMock();
     TestSwipeWifi();
@@ -3730,6 +3838,7 @@ int main()
     TestEventSounds();
     TestCableLine();
     TestKept();
+    TestKeptInvert();
     std::printf("%d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;
 }

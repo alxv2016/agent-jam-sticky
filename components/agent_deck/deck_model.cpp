@@ -27,6 +27,7 @@ bool s_sound = true;
 int s_auto_sleep = kAutoSleepStart;
 int s_zone = 0;
 bool s_wifi_on = true;
+bool s_invert = false;
 Battery s_battery;
 Wifi &s_wifi = lvgl_display::InPsram<Wifi>();
 WifiFn s_wifi_listener = nullptr;
@@ -533,6 +534,20 @@ void SetWifiOn(bool on)
     s_wifi_on = on;
     Tell({Event::kSettings});
     AskWifi(WifiAsk::kSwitch, on ? 1 : 0);
+}
+
+bool InvertOn()
+{
+    return s_invert;
+}
+
+void SetInvertOn(bool on)
+{
+    if (s_invert == on) {
+        return;
+    }
+    s_invert = on;
+    Tell({Event::kSettings});
 }
 
 void SetBattery(const Battery &battery)

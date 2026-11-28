@@ -46,6 +46,8 @@ epaper::Panel *s_panel = nullptr;
 lv_display_t *s_display = nullptr;
 uint8_t *s_render = nullptr;  // LVGL's L8 screen, portrait, always whole
 int s_dither_phase = 0;       // the dither patterns' shift: steps at each full refresh (glass_rules.h)
+// The glass drawn white on black (glass_rules.h InvertedCode): set on LVGL's task or before Start, read as each frame is packed.
+std::atomic<bool> s_inverted{false};
 uint8_t *s_mono = nullptr;    // the native frame, one bit a pixel, 1 = white, kept between frames
 uint8_t *s_gray = nullptr;    // the native frame, two bits a pixel, 0 = black … 3 = white
 uint8_t *s_sent = nullptr;    // the one-bit frame on the glass, to skip a partial that changes nothing
@@ -317,6 +319,7 @@ inline void ToNative(int x, int y, int *nx, int *ny)
 // control's words, draw as their dithers, locked to the panel's pixels (STICKY_DESIGN_TOKENS §4).
 void PackMono(const uint8_t *screen, const lv_area_t &a)
 {
+    const bool inverted = s_inverted;
     for (int y = a.y1; y <= a.y2; ++y) {
         const uint8_t *row = screen + static_cast<size_t>(y) * bc::kScreenWidth;
         int nx, ny;
@@ -328,7 +331,7 @@ void PackMono(const uint8_t *screen, const lv_area_t &a)
         // The glass's own pixel, for the dither: x along the frame's row is ny, the column's bit is nx.
         int frame_row = ny;
         for (int x = a.x1; x <= a.x2; ++x, cell += step * static_cast<int>(epaper::kMonoStride), frame_row += step) {
-            const bool white = OneBitWhite(row[x], nx, frame_row, s_dither_phase);
+            const bool white = OneBitWhite(row[x], nx, frame_row, s_dither_phase, inverted);
             *cell = white ? static_cast<uint8_t>(*cell | bit) : static_cast<uint8_t>(*cell & ~bit);
         }
     }
@@ -336,10 +339,11 @@ void PackMono(const uint8_t *screen, const lv_area_t &a)
 
 void PackGray(const uint8_t *screen)
 {
+    const bool inverted = s_inverted;
     for (int y = 0; y < bc::kScreenHeight; ++y) {
         const uint8_t *row = screen + static_cast<size_t>(y) * bc::kScreenWidth;
         for (int x = 0; x < bc::kScreenWidth; ++x) {
-            const uint8_t level = row[x] >> 6;  // 0x00 → 0, 0x55 → 1, 0xAA → 2, 0xFF → 3
+            const uint8_t level = GrayLevel(row[x] >> 6, inverted);  // 0x00 → 0, 0x55 → 1, 0xAA → 2, 0xFF → 3
             int nx, ny;
             ToNative(x, y, &nx, &ny);
             uint8_t &byte = s_gray[static_cast<size_t>(ny) * epaper::kGrayStride + (nx >> 2)];
@@ -800,6 +804,22 @@ void NoteTyping()
 int DitherPhase()
 {
     return s_dither_phase;
+}
+
+void SetInverted(bool on)
+{
+    if (s_inverted.exchange(on) == on) {
+        return;
+    }
+    s_want_full = true;  // every pixel changes: one full refresh, which packs the whole frame again
+    if (s_display != nullptr) {
+        lv_obj_invalidate(lv_screen_active());
+    }
+}
+
+bool Inverted()
+{
+    return s_inverted;
 }
 
 void RequestFull()

@@ -1,5 +1,5 @@
-// The settings the deck keeps across a power-off — Sound, Auto sleep, the time zone and the Wi-Fi switch — in NVS, a byte each under
-// kNamespace, and the time zone applied to the clock as a POSIX TZ (STICKY_AGENT_DECK §11). Ported from the agent deck's settings store.
+// The settings the deck keeps across a power-off — Sound, Invert screen, Auto sleep, the time zone and the Wi-Fi switch — in NVS, a
+// byte each under kNamespace, and the time zone applied to the clock as a POSIX TZ (STICKY_AGENT_DECK §11). Ported from the agent deck's settings store.
 // LVGL only besides NVS, so the host tests build it; Watch() and what follows run on LVGL's task, whose stack is internal RAM, as a
 // flash write needs.
 

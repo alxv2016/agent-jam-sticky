@@ -73,6 +73,24 @@ constexpr bool OneBitWhite(uint8_t value, int column, int row, int phase)
     return OneBitWhite(value, column + phase, row + (phase >> 1));
 }
 
+// THE GLASS INVERTED (DESIGN → Colors → Inverted; STICKY_DESIGN_TOKENS §2.4): every pixel the other way, but for two codes. The light
+// dither draws as the eighth's pattern flipped — one white pixel in eight, not the dark dither's one in four — so white words on a card
+// read 6 : 1 where a plain flip would leave 3.5 : 1. A disabled control's words on its face draw light grey, the dark dither flipped —
+// three white pixels in four; flipped plainly, one in sixteen, and at one in four they sank into the face (the person, 2026-11-27).
+constexpr uint8_t InvertedCode(uint8_t value)
+{
+    return value == kDitherLight ? kDitherEighth : value == kDitherSixteenth ? kDitherDark : value;
+}
+constexpr bool OneBitWhite(uint8_t value, int column, int row, int phase, bool inverted)
+{
+    return inverted ? !OneBitWhite(InvertedCode(value), column, row, phase) : OneBitWhite(value, column, row, phase);
+}
+// A greyscale refresh's level, 0 black to 3 white, inverted: the two true greys trade places.
+constexpr uint8_t GrayLevel(uint8_t level, bool inverted)
+{
+    return inverted ? static_cast<uint8_t>(3 - level) : level;
+}
+
 // Which partial refreshes count toward the limit that forces a full one (DESIGN → Motion; STICKY_DESIGN_TOKENS §5): every one,
 // or — while the keyboard is open — only the frames a typing press caused, so the ring moving between keys and rows draws
 // partials that do not count — up to the ceiling below.

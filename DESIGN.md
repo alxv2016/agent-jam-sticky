@@ -1021,6 +1021,22 @@ When two pull against each other, the earlier wins — between options that both
   `text-secondary`, beside or under it.
 - **Every pair, with its proof on both refreshes, is in STICKY_DESIGN_TOKENS §2.**
 
+### Inverted
+
+- **Invert screen turns the whole glass white on black** — the person's setting, under Sound in the settings (2026-11-27). Every
+  role keeps its job and takes the other end of the scale: `background` black; `text-primary`, `outline` and `focus-ring`
+  white; a chosen or on surface white with black words. It is one rule at the glass, not a second set of tokens. Every screen,
+  the hardware test and the frame kept while the deck sleeps or is off turn with it, and a change is one full refresh.
+- **The light dither is the first exception: inverted, it draws one white pixel in eight, not the dark dither's one in four** — a
+  plain flip would leave white words on a card at 3.5 : 1, the case Elevation & Depth → Dither forbids. One in eight puts them at
+  6 : 1 and keeps a card 3.5 : 1 off the black page.
+- **A disabled control's words on its face are the other exception: inverted, they draw light grey, three white pixels in four** — they
+  read on the face's one in eight and still stand apart from a live word's solid white. Flipped plainly, one in sixteen, and at one in
+  four they sank into the face (the person, 2026-11-27). Every other pattern and level is an exact flip: the dark dither (quiet words, `shadow-3`) draws three in four
+  white, and a greyscale frame trades its two greys.
+- **Every floor holds inverted** — words, edges and the ring 21 : 1; words on a card and a toggle's thumb on its track 6 : 1;
+  supporting words on a greyscale frame 9 : 1; quiet words rise to 16 : 1. The proof is STICKY_DESIGN_TOKENS §2.4.
+
 ### The mascot's greys
 
 - **Claude's mascot wears its own roles, `colors.mascot-*`, and only the mascot wears them** — the agent deck's orange
@@ -1208,7 +1224,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   overlay's offset, and a disabled control's face, with no outline and the reason in words. The two patterns read as two distinct greys on the
   V1.0's glass, close to the true greys.
 - **Words sit only on the light dither, in black** — 16 : 1 against its average; never on the dark dither, where
-  white words average 3.5 : 1 and their edges break up. A disabled control's words are the one exception: a sparser
+  white words average 3.5 : 1 and their edges break up. On the inverted glass the light dither is one white pixel in eight,
+  and words on it are white, 6 : 1 (Colors → Inverted). A disabled control's words are the one exception: a sparser
   dither than their ground, the sparse patterns of Colors → The four levels, lighter than the face they stand on.
 - **Fills are opaque** — a translucent fill blends to other greys and draws solid; a rounded fill's edge pixels draw
   black or white, a one-bit edge.
@@ -1641,8 +1658,8 @@ serves, reached and used by the keys and by touch.
 - Do give every touch target 64 px, and every action a path by the buttons.
 - Do let the buzzer answer a press before the glass does.
 - Don't animate anything — no slides, fades, spinners or blinking cursors.
-- Don't put words on the dark dither, or white words on any dither — a disabled control's words, in a sparse dither,
-  alone sit lighter than their ground; don't rely on a 1 px line.
+- Don't put words on the dark dither, or white words on any dither but the inverted glass's card pattern (Colors → Inverted)
+  — a disabled control's words, in a sparse dither, alone sit lighter than their ground; don't rely on a 1 px line.
 - Don't use a weight under 600, except `body` and `caption-regular` at 400, or a size under `caption`. A lighter weight breaks up at one bit a pixel;
   `body`'s 3 px strokes keep its gaps open, and `caption-regular`'s 1 and 2 px strokes are the person's choice for a supporting line, open to the glass's judgement (Typography → Face).
 - Don't time anything to leave — but for a password's last typed character and the agent deck's three timed leaves (Exceptions).

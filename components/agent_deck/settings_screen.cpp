@@ -111,7 +111,7 @@ private:
     }
 
     // Auto sleep: its name over the slider, with no `On battery only` beside it (the person, 2026-11-26). It stands below Time zone,
-    // so the two toggles stand together (the person, 2026-11-27).
+    // so the toggles stand together (the person, 2026-11-27).
     void BuildSleep(lv_obj_t *rows)
     {
         lv_obj_t *name = Row(rows);
@@ -121,6 +121,7 @@ private:
         MarginTop(sleep.root, dt::kSpacingSm - dt::kSpacingMd);
         lv_obj_add_event_cb(sleep.root, OnSleep, LV_EVENT_VALUE_CHANGED, this);
         stops_.push_back(sleep.root);
+        sleep_ = sleep.root;
     }
 
     void Build()
@@ -135,6 +136,13 @@ private:
         lv_obj_add_event_cb(sound.toggle, OnSound, LV_EVENT_VALUE_CHANGED, this);
         stops_.push_back(sound.toggle);
         sound_ = sound.toggle;
+
+        // Invert screen: the whole glass white on black, with the toggles (the person, 2026-11-27; DESIGN → Colors → Inverted).
+        const widgets::ToggleRow invert = widgets::MakeToggleRow(rows, "Invert screen", model::InvertOn());
+        widgets::SetWordsRole(invert.root, Type::kCaption);
+        lv_obj_add_event_cb(invert.toggle, OnInvert, LV_EVENT_VALUE_CHANGED, this);
+        stops_.push_back(invert.toggle);
+        invert_ = invert.toggle;
 
         const widgets::ToggleRow wifi = widgets::MakeToggleRow(rows, "Wi-Fi", model::WifiOn());
         widgets::SetWordsRole(wifi.root, Type::kCaption);
@@ -177,22 +185,23 @@ private:
         BuildPaging();
     }
 
-    // The rows paged, whole rows a page, as the kit's lists: they run past Back's ring, so page 1 is the approved six and
-    // page 2 starts at Wi-Fi and ends at Hardware test. The band shows one page and clips the rest, so every row stays in the
+    // The rows paged, whole rows a page, as the kit's lists: they run past Back's ring, so page 1 runs from Sound to Auto sleep and
+    // page 2 starts at Wi-Fi and ends at Hardware test, or at Battery without it. The band shows one page and clips the rest, so every row stays in the
     // walk; the walk turns the page — a stop on the other page focused shows it — and the kit's scroll indicator stands in
     // the right margin of the rows' band (DESIGN → Components → The kit).
     void BuildPaging()
     {
         indicator_ = {};
         lv_obj_update_layout(page_);
-        if (hardware_ == nullptr) {
-            page_index_ = 0;
-            lv_obj_set_height(band_, lv_obj_get_height(rows_) + 2 * dt::kFocusRingReach);
-            return;
-        }
         const int32_t band_top = lv_obj_get_y(band_) + dt::kFocusRingReach;
         band_h_ = kAnswersTop - dt::kSpacingMd - band_top;
         content_h_ = lv_obj_get_height(rows_);
+        paged_ = content_h_ > band_h_;
+        if (!paged_) {
+            page_index_ = 0;
+            lv_obj_set_height(band_, content_h_ + 2 * dt::kFocusRingReach);
+            return;
+        }
         indicator_host_ = Bare(page_);
         lv_obj_set_size(indicator_host_, dt::kSpacingContent, band_h_);
         lv_obj_set_pos(indicator_host_, dt::kSpacingEdge, band_top);
@@ -208,12 +217,12 @@ private:
     // A page: the rows moved up to its first row and the band cut at its last, a ring's reach round both.
     void ShowPage(int page)
     {
-        if (hardware_ == nullptr) {
+        if (!paged_) {
             return;
         }
         page_index_ = page;
         const int32_t top = page == 0 ? 0 : lv_obj_get_y(wifi_row_);
-        lv_obj_t *last = page == 0 ? battery_.root : hardware_;
+        lv_obj_t *last = page == 0 ? sleep_ : hardware_ != nullptr ? hardware_ : battery_.root;
         const int32_t bottom = lv_obj_get_y(last) + lv_obj_get_height(last);
         lv_obj_set_y(rows_, dt::kFocusRingReach - top);
         lv_obj_set_height(band_, bottom - top + 2 * dt::kFocusRingReach);
@@ -222,23 +231,25 @@ private:
 
     // A swipe up shows the second page, down the first; past either end nothing turns and `sound.at-end` says so, as a list's swipe
     // does. A ring on a stop the new page hides moves to the page's first stop: Wi-Fi's toggle on the second, Sound's on the first.
+    // Sound and Invert screen stand only on the first.
     static void OnSwipe(int32_t dir, void *user)
     {
         Settings *self = static_cast<Settings *>(user);
         const int next = self->page_index_ + (dir > 0 ? 1 : -1);
-        if (self->hardware_ == nullptr || next < 0 || next > 1) {
+        if (!self->paged_ || next < 0 || next > 1) {
             lvgl_display::PlayCue(lvgl_display::Cue::kAtEnd);
             return;
         }
         self->ShowPage(next);
         lv_obj_t *focused = lv_group_get_focused(self->group_);
-        const bool hidden = next == 1 ? focused == self->sound_ : focused == self->hardware_;
+        const bool hidden = next == 1 ? focused == self->sound_ || focused == self->invert_
+                                      : focused != nullptr && focused == self->hardware_;
         if (hidden) {
             lv_group_focus_obj(next == 1 ? self->wifi_ : self->sound_);
         }
     }
 
-    // Which page a stop stands on: Sound only on the first, Hardware test only on the second; the rest on both.
+    // Which page a stop stands on: Sound and Invert screen only on the first, Hardware test only on the second; the rest on both.
     static void OnStopFocused(lv_event_t *e)
     {
         Settings *self = static_cast<Settings *>(lv_event_get_user_data(e));
@@ -248,7 +259,7 @@ private:
         const lv_obj_t *stop = lv_event_get_target_obj(e);
         if (stop == self->hardware_ && self->page_index_ != 1) {
             self->ShowPage(1);
-        } else if (stop == self->sound_ && self->page_index_ != 0) {
+        } else if ((stop == self->sound_ || stop == self->invert_) && self->page_index_ != 0) {
             self->ShowPage(0);
         }
     }
@@ -315,7 +326,7 @@ private:
         if (indicator_host_ != nullptr) {
             lv_obj_delete(indicator_host_);
         }
-        body_ = back_ = hardware_ = indicator_host_ = rows_ = wifi_row_ = band_ = sound_ = wifi_ = nullptr;
+        body_ = back_ = hardware_ = indicator_host_ = rows_ = wifi_row_ = band_ = sound_ = wifi_ = invert_ = sleep_ = nullptr;
         battery_ = {};
         Build();
         rebuilding_ = false;
@@ -368,6 +379,11 @@ private:
         const lv_obj_t *toggle = lv_event_get_target_obj(e);
         model::SetSoundOn(lv_obj_has_state(toggle, LV_STATE_CHECKED));
     }
+    static void OnInvert(lv_event_t *e)
+    {
+        const lv_obj_t *toggle = lv_event_get_target_obj(e);
+        model::SetInvertOn(lv_obj_has_state(toggle, LV_STATE_CHECKED));
+    }
     static void OnSleep(lv_event_t *e)
     {
         const widgets::RangeSlider slider{lv_event_get_target_obj(e), nullptr, nullptr, nullptr};  // the value is read from the track alone
@@ -402,13 +418,16 @@ private:
     lv_obj_t *rows_ = nullptr;
     lv_obj_t *wifi_row_ = nullptr;
     lv_obj_t *band_ = nullptr;
-    lv_obj_t *sound_ = nullptr;  // the first page's own stop
+    lv_obj_t *sound_ = nullptr;   // the first page's own stops: Sound's toggle and Invert screen's
+    lv_obj_t *invert_ = nullptr;
+    lv_obj_t *sleep_ = nullptr;   // the slider: the first page ends at it
     lv_obj_t *wifi_ = nullptr;   // the second page's first stop
     lv_obj_t *indicator_host_ = nullptr;
     widgets::ScrollIndicator indicator_ = {};
     int32_t band_h_ = 0;
     int32_t content_h_ = 0;
     int page_index_ = 0;
+    bool paged_ = false;  // the rows run past Back's ring: two pages
     bool rebuilding_ = false;
     widgets::Dropdown *zone_ = nullptr;
     widgets::ValueRow battery_ = {};

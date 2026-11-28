@@ -31,7 +31,7 @@ heading path for why. Do not renumber; add new material under the next free numb
 | § | Section | Look here for |
 | --- | --- | --- |
 | 1 | [Rules](#1-rules) | The code's side of DESIGN.md's rules: which value, which refresh, which check |
-| 2 | [Colour](#2-colour) | The levels in the framebuffer; each role's kind and its value on both refreshes; the contrast proof |
+| 2 | [Colour](#2-colour) | The levels in the framebuffer; each role's kind and its value on both refreshes; the contrast proof; the glass inverted |
 | 3 | [Type](#3-type) | Bitcount Single at one bit, the scale's primitives, the roles, line boxes, glyph ranges |
 | 4 | [Space, strokes and shapes](#4-space-strokes-and-shapes) | The scales as code values; the dither; the hard offset and its elevation levels |
 | 5 | [Refresh and feedback](#5-refresh-and-feedback) | The refresh policy, the partial counter and its typing-only mode, the rate limits, the buzzer tick |
@@ -205,6 +205,35 @@ partial one (§2.2).
 - **The look is in the kit behind one call** — `ui::QuietWords(label)` (`components/ui/ui.cpp`) sets the label's text colour to
   `ui::Fill(kColorTextQuiet)`, the token in the header (`kColorTextQuiet`, level 1). It is on the kit page ("Quiet words") beside
   `text-secondary`. A screen of the deck takes it for the four places above.
+
+### 2.4 The glass inverted
+
+**Invert screen flips every pixel at the glass, but draws the light dither as one white pixel in eight, so every pair still clears its
+floor.** The rule is `OneBitWhite(value, column, row, phase, inverted)` in `components/lvgl_display/include/glass_rules.h`: inverted,
+a code draws each pixel the other way, after `InvertedCode` has turned `kDitherLight` into `kDitherEighth`'s pattern and
+`kDitherSixteenth`, a disabled control's words on its face, into `kDitherDark`'s. A greyscale
+frame takes `GrayLevel`, which trades 0 for 3 and 1 for 2. `lvgl_display::SetInverted` sets it and asks one full refresh; the
+deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors → Inverted).
+
+| Pair, inverted | Linear-light averages | Ratio | Floor |
+| --- | --- | --- | --- |
+| Words, outlines, the ring on the page | white on black | 21.00 | 4.5 |
+| Words on a card or tonal button | white on one in eight white (0.125) | 6.00 | 4.5 |
+| A card against the page | 0.125 on black | 3.50 | 3 |
+| A toggle's thumb on its off track | white on 0.125 | 6.00 | 3 |
+| `text-secondary` on a greyscale frame | `#AAAAAA` on black | 9.04 | 4.5 |
+| The thumb on `band`, greyscale frame | white on `#555555` | 7.46 | 3 |
+| Quiet words | three in four white (0.75) on black | 16.00 | exempt |
+| A disabled control's words on its face | three in four white (0.75) on one in eight (0.125) | 4.57 | exempt |
+| Words on a plain flip's card, for comparison | white on one in four white (0.25) | 3.50 | 4.5 — why the light dither is not flipped |
+
+- **The ratios are the patterns' averages, the measure §2.2 uses for every dither** `[D]` — (1 + 0.05) ÷ (0.125 + 0.05) is 6.00, and
+  (0.125 + 0.05) ÷ 0.05 is 3.50.
+- **A disabled control stays exempt** — inverted, its words on the page are one white pixel in eight, 3.50 : 1 on the black, and on
+  its face light grey, three in four white, 4.57 : 1 against the face's one in eight `[D]`. One in sixteen, a plain flip, and one in four
+  sank them into the face: the person could not read the label on the glass (2026-11-27).
+- **The host test draws the frame by the same rule** — `tests/host/glass_rules_test.cpp` checks the flip at every phase and the
+  light dither's one in eight; `deck_screens` dumps `settings_inverted` `[HOST]`.
 
 ## 3. Type
 
@@ -582,6 +611,7 @@ partial one (§2.2).
 | The mascot's music — the typing, the spin, the success, the wave and the thinking — in time with its move under the moments (§13) | Open | Heard on the board |
 | The mascot's greys, provisional until the person sees the mascot on the glass (§13) | Open | The demo page seen on a V1.0 and a V2.0 |
 | The select sheet with no outline and its chosen row on `band` (§12): whether its partial close leaves a ghost where the dithered row stood, and whether its edge holds over a dithered field, card or chip | Open | The sheet opened and closed on a V1.0 and a V2.0 |
+| The inverted glass (§2.4): whether partial refreshes leave more traces on a black page, whether the one-in-eight card reads as a grey and not lines, and whether the panel's border shows white round the black | Open | Invert screen walked on a V1.0 and a V2.0 |
 | A reduced-motion setting for Claude's mascot — its branch the move's end pose alone, its moment with it (MASCOT §6) — since the moves run at the glass's pace and only the demo page plays them; the widget's `lv_anim_start` carries an `a11y-exception` until then | Open | The first screen other than the hardware test's demo page that shows the mascot moving |
 
 ## 9. The ring outside and the ported widgets

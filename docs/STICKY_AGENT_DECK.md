@@ -146,6 +146,7 @@ When the question and its cards run past the room they turn by page together, wh
 | Row | Control | Says |
 | --- | --- | --- |
 | Sound | The kit's toggle row | `On` or `Off` — the setting the foot's sound button shares (`model::SoundOn`) |
+| Invert screen | The kit's toggle row | `On` or `Off`, off at first — the whole glass white on black, drawn as one full refresh (`model::InvertOn`; DESIGN → Colors → Inverted) |
 | Wi-Fi | The kit's toggle row | `On` or `Off`; off, the radio leaves its network and the link is told |
 | The network | The kit's network row as a card (`NetworkLook::kCard`): the light dither with no edge, `Connected`, the lock and the signal, every word black — never black-filled | OK opens the Wi-Fi page. Joining, the same card says `Connecting…`; not joined, it is a value row on a card, `Network` / `Not joined`; with the switch off, `Network` / `Wi-Fi off`, disabled and never hidden. These, the Wi-Fi page's `Wi-Fi off` and the battery's `On battery` and `Low battery` words are the deck's own, approved by the ux-content-writer for the person (2026-11-26) |
 | Time zone | The kit's dropdown on a card | Opens the kit's select sheet of the fifteen zones (`rules::kTimeZones`); there is no Time zone page |
@@ -153,7 +154,7 @@ When the question and its cards run past the room they turn by page together, wh
 | Battery | The kit's value row as a reading, out of the walk, its words on the content's edges | `Charged • 84%`, `Charging • 62%` while it charges; from the deck's own words `On battery •` under 80 % and `Low battery •` under 20 % |
 | Hardware test | The kit's list row on a card, its words `caption` | Opens `hw.home`; only when that feature is built in |
 
-**The title's edge:** the title, Sound's, Wi-Fi's and Auto sleep's names and Battery stand on the content's edge, x 24, and Battery's value on the right one, 456: their rings go round the toggle or the slider, or they take none. The rows whose ring goes round them whole — the network, Time zone and Hardware test — are cards on the light dither (`layout::CardFace`), their box on the edge and their words `spacing.md` inside, so a ring always stands in the margin round a box (DESIGN → Layout → Spacing; STICKY_DESIGN_TOKENS §14.9). The scroll indicator's lane stays clear of both pages. The walk is Sound, Wi-Fi, the network, Time zone, Auto sleep, Hardware test, Back; holding OK goes back. The two toggles stand together, `spacing.md` apart, and Auto sleep below Time zone (the person, 2026-11-27). **The rows page**, whole rows a page, as the kit's lists: with Hardware test they run past Back's ring, so page 1 is the six from Sound to Battery and page 2 runs from Wi-Fi to Hardware test. A band a ring's reach round the rows shows one page and clips the rest, so every row stays in the walk (the group skips hidden objects); the walk turns the page — Hardware test focused shows page 2, Sound page 1; the slider stands on both — and the kit's scroll indicator stands in the rows' right margin. Back is the outline button `spacing.button-back` wide. The page is built again when the network row's words change (the Wi-Fi page's answer, the switch), the walk and the page keeping their place; a sheet or dialog open holds that off until it closes. The Hardware test row opens `hw.home` in the settings' place (`router::GoToRoute`), so the stack is home, `hw.home`, Display and one of Display's own pages: four, the router's depth. Back from the hardware test's home goes to the deck's home (the person, 2026-11-26).
+**The title's edge:** the title, Sound's, Invert screen's, Wi-Fi's and Auto sleep's names and Battery stand on the content's edge, x 24, and Battery's value on the right one, 456: their rings go round the toggle or the slider, or they take none. The rows whose ring goes round them whole — the network, Time zone and Hardware test — are cards on the light dither (`layout::CardFace`), their box on the edge and their words `spacing.md` inside, so a ring always stands in the margin round a box (DESIGN → Layout → Spacing; STICKY_DESIGN_TOKENS §14.9). The scroll indicator's lane stays clear of both pages. The walk is Sound, Invert screen, Wi-Fi, the network, Time zone, Auto sleep, Hardware test, Back; holding OK goes back. The three toggles stand together, `spacing.md` apart, and Auto sleep below Time zone (the person, 2026-11-27). **The rows page**, whole rows a page, as the kit's lists: they run past Back's ring, so page 1 runs from Sound to Auto sleep and page 2 from Wi-Fi to Hardware test, or to Battery when the hardware test is not built in. A band a ring's reach round the rows shows one page and clips the rest, so every row stays in the walk (the group skips hidden objects); the walk turns the page — Hardware test focused shows page 2, Sound or Invert screen page 1; the slider stands on both — and the kit's scroll indicator stands in the rows' right margin. Back is the outline button `spacing.button-back` wide. The page is built again when the network row's words change (the Wi-Fi page's answer, the switch), the walk and the page keeping their place; a sheet or dialog open holds that off until it closes. The Hardware test row opens `hw.home` in the settings' place (`router::GoToRoute`), so the stack is home, `hw.home`, Display and one of Display's own pages: four, the router's depth. Back from the hardware test's home goes to the deck's home (the person, 2026-11-26).
 
 ### 4.8 The Wi-Fi page
 
@@ -400,7 +401,7 @@ flowchart LR
 
 ## 11. The battery, the settings kept and the clock
 
-**The deck reads the gauge every 30 s, keeps its four settings in NVS, and tells the time from the RTC, which keeps UTC, through the
+**The deck reads the gauge every 30 s, keeps its five settings in NVS, and tells the time from the RTC, which keeps UTC, through the
 settings' time zone.** `agent_deck.cpp` loads the settings in its `kBoardUp` step, before anything is drawn. Its `kReady` step watches
 them and starts the battery's timer. The clock's place is empty until the time is known (the person, 2026-11-26).
 
@@ -413,8 +414,9 @@ them and starts the battery's timer. The clock's place is empty until the time i
 
 ### 11.2 The settings kept
 
-- **Sound, Auto sleep, the time zone and the Wi-Fi switch are kept, a byte each, in NVS namespace `deck`** — keys `sound`,
-  `auto_sleep`, `time_zone` and `wifi` (`deck_store.cpp`). The network kept shares the namespace, `wifi_name` and `wifi_pass`
+- **Sound, Invert screen, Auto sleep, the time zone and the Wi-Fi switch are kept, a byte each, in NVS namespace `deck`** — keys
+  `sound`, `invert`, `auto_sleep`, `time_zone` and `wifi` (`deck_store.cpp`). Invert screen reaches the display before the first
+  frame, so the deck starts as it was left. The network kept shares the namespace, `wifi_name` and `wifi_pass`
   (§12.1).
 - **A change is written `store::kSaveDelayMs`, 1 s, after the last one** — a run of presses is one flash write. The write runs on
   LVGL's task, whose stack is internal RAM, as a flash write needs.

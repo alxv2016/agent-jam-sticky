@@ -103,15 +103,19 @@ void OnModel(const model::Change &change, void *)
     if (change.event == model::Event::kSound) {
         devices::SetMuted(!model::SoundOn());
     }
+    if (change.event == model::Event::kSettings) {
+        lvgl_display::SetInverted(model::InvertOn());  // a no-op unless Invert screen is what changed
+    }
     SoundChange(change);
 }
 
 // A kBoardUp step, before anything is drawn: the settings kept, so the first frame shows them (STICKY_AGENT_DECK §11); the routes
-// reachable by the time home is (APP_ARCHITECTURE §3); the buzzer following the sound setting from then on.
+// reachable by the time home is (APP_ARCHITECTURE §3); the buzzer and the glass following Sound and Invert screen from then on.
 void AddRoutes()
 {
     store::Load();
     devices::SetMuted(!model::SoundOn());
+    lvgl_display::SetInverted(model::InvertOn());  // before the first frame, so it is drawn as kept
     if (model::Subscribe(OnModel, nullptr) == 0) {
         ESP_LOGE(kTag, "no room to follow the sound setting: the buzzer stays as it is");
     }

@@ -76,6 +76,57 @@ void TestSparseDither()
           "each code is its own, and neither is white");
 }
 
+// The glass inverted: every pixel the other way at every phase, but the light dither, which draws as one white pixel in eight —
+// a card's white words 6 : 1, where the dark dither's one in four would leave 3.5 : 1 (DESIGN → Colors → Inverted).
+int WhiteInCellInverted(uint8_t value, int phase)
+{
+    int white = 0;
+    for (int row = 0; row < 4; ++row) {
+        for (int column = 0; column < 4; ++column) {
+            white += OneBitWhite(value, column, row, phase, true) ? 1 : 0;
+        }
+    }
+    return white;
+}
+
+void TestInverted()
+{
+    bool flipped = true;
+    for (int phase = 0; phase < kDitherPhases; ++phase) {
+        for (const uint8_t value : {uint8_t{0x00}, uint8_t{0x55}, kDitherDark, uint8_t{0xAA}, kDitherEighth, uint8_t{0xFF}}) {
+            for (int row = 0; row < 4; ++row) {
+                for (int column = 0; column < 4; ++column) {
+                    flipped = flipped && OneBitWhite(value, column, row, phase, true) == !OneBitWhite(value, column, row, phase);
+                }
+            }
+        }
+        Check(WhiteInCellInverted(kDitherLight, phase) == 2, "inverted, the light dither draws one pixel in eight white, at every phase");
+        Check(WhiteInCellInverted(kDitherSixteenth, phase) == 12,
+              "inverted, a disabled control's words on its face draw light grey, three pixels in four white, at every phase");
+    }
+    Check(flipped, "inverted, every other code draws each pixel the other way, at every phase");
+    Check(WhiteInCellInverted(0x00, 0) == 16 && WhiteInCellInverted(0xFF, 0) == 0, "black draws white and white black");
+    Check(WhiteInCellInverted(kDitherDark, 0) == 12, "the dark dither draws three in four white: quiet words light on the black");
+    Check(WhiteInCellInverted(kDitherLight, 0) < WhiteInCellInverted(kDitherDark, 0),
+          "a card stays darker than the quiet words, so white words on it keep their floor");
+    bool flipped_after = true;
+    for (int phase = 0; phase < kDitherPhases; ++phase) {
+        for (int row = 0; row < 4; ++row) {
+            for (int column = 0; column < 4; ++column) {
+                flipped_after = flipped_after && OneBitWhite(kDitherLight, column, row, phase, false) == OneBitWhite(kDitherLight, column, row, phase);
+            }
+        }
+    }
+    Check(flipped_after, "not inverted, every code draws as it always has");
+    Check(WhiteInCellInverted(kDitherSixteenth, 0) > WhiteInCellInverted(kDitherLight, 0) && WhiteInCellInverted(kDitherSixteenth, 0) < 16,
+          "a disabled control's words stand light grey on their dark face: they read, and are not the white of a live word");
+    Check(InvertedCode(kDitherLight) == kDitherEighth && InvertedCode(kDitherSixteenth) == kDitherDark && InvertedCode(kDitherDark) == kDitherDark &&
+              InvertedCode(kDitherEighth) == kDitherEighth && InvertedCode(0xFF) == 0xFF,
+          "only the light dither and the disabled face's words take another pattern");
+    Check(GrayLevel(0, true) == 3 && GrayLevel(1, true) == 2 && GrayLevel(2, true) == 1 && GrayLevel(3, true) == 0 && GrayLevel(1, false) == 1,
+          "a greyscale refresh trades black for white and the two greys for each other");
+}
+
 void TestThreshold()
 {
     Check(WhiteInCell(0x00) == 0, "black draws black");
@@ -222,6 +273,7 @@ int main()
     TestDither();
     TestSparseDither();
     TestThreshold();
+    TestInverted();
     TestFillCode();
     TestFlashWait();
     TestPartialCounting();
