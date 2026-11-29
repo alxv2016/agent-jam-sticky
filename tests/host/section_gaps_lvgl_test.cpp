@@ -93,7 +93,7 @@ uint32_t Ticks()
 
 lv_obj_t *s_screen = nullptr;
 
-// A page: a screen with a column of `gap` between its children, `spacing.edge` margins, as the kit page is.
+// A page: a screen with a column of `gap` between its children, `spacing.edge` margins.
 lv_obj_t *NewColumn(int32_t gap)
 {
     if (s_screen != nullptr) {

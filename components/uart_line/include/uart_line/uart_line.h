@@ -1,6 +1,6 @@
 // UART0 as text lines, shared by whoever reads the cable. On the reTerminal Sticky the USB-C port reaches the ESP32-S3 only
 // through the CH343P on UART0, so the console log goes out on it, and each line that comes in goes to the reader registered
-// for its prefix, else to the default reader: the agent deck's link takes `@deck ` lines, the hardware test's console the
+// for its prefix, else to the default reader: the agent deck's link takes `@deck ` lines, the bench console the
 // rest. One driver, one reader task, logging moved onto the driver (STICKY_HARDWARE_SPECS §2; STICKY_AGENT_DECK §10).
 //
 // A written line goes out in one write() through the console's VFS, whose write lock keeps a log line out of it: it arrives

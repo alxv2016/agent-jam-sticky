@@ -2,11 +2,11 @@
 """Sends one console command to the Sticky and prints what it answers.
 
     console_word.py [--port PORT] [--listen 2] help
-    console_word.py --listen 70 bench
+    console_word.py --listen 15 "key down 2"
 
 The command goes out at the console's 115200 baud; then, for --listen seconds, every line the board prints is shown —
 the answer, an error, a log line — except a `shot`'s data (tests/bench/screenshot.py takes those). The commands are
-hw_test's (`help` lists them). The port is the one Sticky attached, found by its CH343P, or --port; the agent bridge
+the bench console's (components/bench_console; `help` lists them). The port is the one Sticky attached, found by its CH343P, or --port; the agent bridge
 lends it for the command and takes it back after (tests/bench/boardport.py). Opening the port does not reset the
 board. Adapted from claude-agent-deck-3. Needs pyserial (ESP-IDF's Python has it).
 """

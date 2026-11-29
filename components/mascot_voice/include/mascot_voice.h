@@ -1,7 +1,7 @@
 // A page's hearing of Claude's mascot: its moments told as each frame is drawn go to the buzzer (devices::QueueMoment, which the
 // shell plays as the glass's next refresh starts), and its music — the typing, the spin, the success, the wave, the thinking —
-// keeps time with its move on the buzzer's one voice (rules in mascot_voice_rules.h). The hardware test's mascot page and the agent
-// deck's screens each keep one Voice per mascot they show. Everything under the LVGL lock.
+// keeps time with its move on the buzzer's one voice (rules in mascot_voice_rules.h). The agent deck's screens keep one Voice per
+// mascot they show. Everything under the LVGL lock.
 
 #pragma once
 
@@ -23,7 +23,7 @@ public:
     // A moment told by a mascot attached to this voice: held for the next refresh while the voice is on.
     void Tell(widgets::MascotSfx sfx);
 
-    // Whether the mascot is heard at all: the deck's sound setting, the hardware test's Move sounds toggle. Turning it off stops
+    // Whether the mascot is heard at all: the deck's sound setting. Turning it off stops
     // the music and drops the moments held.
     void SetOn(bool on);
     bool On() const { return on_; }

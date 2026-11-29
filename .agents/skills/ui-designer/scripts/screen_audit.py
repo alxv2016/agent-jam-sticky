@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""The screen audit: builds and runs tests/host/screen_audit_lvgl_test.cpp — every screen, the UI kit page a glass-full at a
-time and its overlays, drawn by the firmware's own code on LVGL's renderer — and prints what it measured for the
-ui-designer judge (hierarchy, spacing, consistency, balance, state, medium) and the ux-designer judge (flow).
+"""The screen audit: builds and runs tests/host/screen_audit_lvgl_test.cpp — every screen of the agent deck (home's startup
+screen, carousel pages and standby, the needs-you list, a request, a question, the closed-request page, the settings, the
+Wi-Fi page in each stage) a page at a time, and its overlays, drawn by the firmware's own code on LVGL's renderer — and prints
+what it measured for the ui-designer judge (hierarchy, spacing, consistency, balance, state, medium) and the ux-designer judge
+(flow).
 
     python3 .agents/skills/ui-designer/scripts/screen_audit.py              # the change: the screens it touched
     python3 .agents/skills/ui-designer/scripts/screen_audit.py --all        # every screen: the whole-product audit
@@ -10,18 +12,23 @@ ui-designer judge (hierarchy, spacing, consistency, balance, state, medium) and 
     python3 .agents/skills/ui-designer/scripts/screen_audit.py --self-test
 
 A review scores the change, an audit the product. Bare, the audit keeps only the metrics of the screens whose sources the
-change touched (against HEAD): each screen is mapped to the function in components/hw_test/hw_test.cpp that builds it
-(SCREENS), and a function is touched when the change wrote in it or it calls one that is — across files by the names the
-UI's headers declare, so a widget change touches every screen that uses that widget. A change to the shared foundation
-(EVERY_SCREEN: ui, lvgl_display, router, the tokens) touches every screen; a change to no UI source touches none, and the
-program is not even built — no UI cap applies. With --all, every metric is kept.
+change touched (against HEAD): each screen is mapped to the files in components/agent_deck/ that build it, and to the names
+elsewhere that decide whether it opens — the routes table, the closed page's factory (SCREENS). A screen is touched when a
+function or a declared name in one of its files is, or a root is; a function is touched when the change wrote in it or it
+calls one that is — across files by the names the touched one's own header declares (button.cpp's button.h; any header for
+a source with none of its stem), so a widget change touches every screen that uses that widget, a change to the deck's
+shared code (deck_ui.h, the stage, the clock, the model, the flow) every screen that calls what changed, and a screen's
+own methods (OnCreate, Build) stay its own. A change to the shared foundation (EVERY_SCREEN: ui, lvgl_display, router, the tokens) touches every
+screen; a change to no UI source touches none, and the program is not even built — no UI cap applies. With --all, every
+metric is kept.
 
 The program writes .cache/harness/proxies/ui-designer.json and ux-designer.json — `{"judge", "at", "scope": "change" |
 "product", "screens": [...], "metrics": [{"dimension", "name", "value", "range": [lo, hi], "ok", "where", "screens"}]}` —
 and a one-bit PNG of each view to build/host/audit/, and of each ringed stop to build/host/audit/rings/. A metric
 outside its range caps its dimension's score; it never fails the run. Exit 0 when the audit ran, 1 when it could not
-build or run, or a fixture — two labels at known gaps, rings cut, let out and doubled, or a disabled button's reason
-far above it, linked and not — misread.
+build or run, or a fixture — two labels at known gaps, rings cut, let out and doubled, a disabled button's reason
+far above it, linked and not, or an off-scale padding's exemptions (a picture's room excused, words, an off-scale
+picture, an empty room and a tall foot outside a band not) — misread, or a swipe on one of the deck's lists turned or pressed what it should not.
 Bare, each metric also carries `base`: its value at the same place — dimension, name, view, quoted words — when HEAD
 draws every screen (null: no such place there), so verify.py caps only what the change made worse
 (.agents/HARNESS.md §12.5). HEAD's audit is run once per commit in a git worktree under .cache/harness/worktrees/, which
@@ -56,30 +63,44 @@ _spec.loader.exec_module(code_proxies)  # its C/C++ function reader, comments an
 
 # --- Which screens a change touched -------------------------------------------------------------------------------------
 
-HW_TEST = "components/hw_test/hw_test.cpp"
-# Each screen the audit names (its kScreens and its views) → the functions in hw_test.cpp it is built from — the route's
-# factory, which names its create, enter and leave callbacks — and any file that is wholly its own.
+DECK = "components/agent_deck/"
+ROUTES = DECK + "agent_deck.cpp"  # the deck's routes table, kRoutes, and the closed page's factory
+
+
+def own(*names: str) -> tuple:
+    """A deck screen's own source and header, by their stem."""
+    return tuple(DECK + n + ext for n in names for ext in (".cpp", ".h"))
+
+
+# Home's states are the startup screen and the carousel, home_screen.cpp, which app_shell's screen_home builds as the root.
+HOME = own("home_screen") + ("components/app_shell/screen_home.cpp", "components/app_shell/screen_home.h")
+# Each screen the audit names (its views, routes and overlays, tests/host/screen_audit_lvgl_test.cpp) → the files that build it
+# ("files": touched when a function or a declared name in one is) and the names elsewhere that decide whether or how it opens
+# ("roots": (file, name) — the routes table registers each route's screen, and ClosedRoute makes the closed page from its param).
+# The deck's shared code — deck_ui.h's layout, the stage, the clock, the model, the flow, the rules — reaches a screen through the
+# calls its files make: a change there touches every screen whose code names what changed.
 SCREENS = {
-    "home": {"roots": ("BuildHome", "HomeRoute"), "files": ("components/app_shell/screen_home.cpp",
-                                                           "components/app_shell/screen_home.h")},
-    "display": {"roots": ("DisplayScreen",)}, "four greys": {"roots": ("GraysScreen",)},
-    "type scale": {"roots": ("TypeScaleScreen",)}, "kit": {"roots": ("KitScreen",)},
-    "benchmark": {"roots": ("BenchmarkScreen",)}, "touch": {"roots": ("TouchScreen",)},
-    "buttons": {"roots": ("ButtonsScreen",)}, "sensors": {"roots": ("SensorsScreen",)},
-    "clock": {"roots": ("ClockScreenRoute",)}, "welcome": {"roots": ("WelcomeScreen",)},
-    "power": {"roots": ("PowerScreen",)}, "storage": {"roots": ("StorageScreen",)},
-    "microphone": {"roots": ("MicrophoneScreen",)}, "reminders": {"roots": ("RemindersScreen",)},
-    "about": {"roots": ("AboutScreen",)},
-    "mascot": {"roots": ("MascotRoute",), "files": ("components/hw_test/mascot_page.cpp",
-                                                     "components/hw_test/mascot_page.h")},
-    "status line": {"roots": ("StorageScreen",)},  # Storage's news, said through router::Say
-    "keyboard": {"roots": ("KitScreen",)}, "dialog": {"roots": ("KitScreen",)}, "select sheet": {"roots": ("KitScreen",)},
+    "startup": {"files": HOME + (DECK + "logo.c",)},
+    "home": {"files": HOME}, "session page": {"files": HOME}, "sub-agent page": {"files": HOME},
+    "needs-you page": {"files": HOME}, "standby": {"files": HOME},
+    "needs you": {"files": own("waiting_screen"), "roots": ((ROUTES, "kRoutes"),)},
+    "request": {"files": own("answer_screens"), "roots": ((ROUTES, "kRoutes"),)},
+    "question": {"files": own("answer_screens"), "roots": ((ROUTES, "kRoutes"),)},
+    "closed answered": {"files": own("closed_page"), "roots": ((ROUTES, "kRoutes"), (ROUTES, "ClosedRoute"))},
+    "closed timed out": {"files": own("closed_page"), "roots": ((ROUTES, "kRoutes"), (ROUTES, "ClosedRoute"))},
+    "request closed": {"files": own("answer_screens", "closed_page"), "roots": ((ROUTES, "kRoutes"),)},  # its status block
+    "settings": {"files": own("settings_screen"), "roots": ((ROUTES, "kRoutes"),)},
+    "time zone sheet": {"files": own("settings_screen"), "roots": ((ROUTES, "kRoutes"),)},
+    **{f"wifi {stage}": {"files": own("wifi_screen"), "roots": ((ROUTES, "kRoutes"),)}
+       for stage in ("joined", "not connected", "no bridge", "off", "saved", "asking", "networks", "joining", "pairing",
+                     "failed", "paired")},
+    "forget dialog": {"files": own("wifi_screen"), "roots": ((ROUTES, "kRoutes"),)},
 }
 # The foundation every screen stands on: a change here touches them all.
 EVERY_SCREEN = ("components/ui/", "components/lvgl_display/", "components/router/", "components/design_tokens/",
                 "components/app_hooks/", "components/widgets/marks/")
 # The sources whose functions are read for who calls whom; the headers' names are what one file may call in another.
-UI_SOURCES = ("components/hw_test/", "components/app_shell/screen_", "components/widgets/")
+UI_SOURCES = (DECK, "components/app_shell/screen_", "components/widgets/")
 C_EXT = (".c", ".cc", ".cpp", ".h", ".hpp")
 DECLARED = re.compile(r"([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*(?:[=\[({;:]|$)")
 
@@ -130,16 +151,17 @@ def touched_screens(sources: dict, changes: dict) -> tuple[set, str]:
     base = [f for f in ui if f.startswith(EVERY_SCREEN)]
     if base:
         return set(SCREENS), f"{base[0]} is the foundation every screen stands on"
-    fns, names, public = [], set(), set()  # fns: (path, short name, body's identifiers)
+    fns, names, public = [], set(), defaultdict(set)  # fns: (path, short name, body's identifiers); public: by header stem
     for path, text in sources.items():
         code = code_proxies.blank(text)
         if path.endswith((".h", ".hpp")):
-            public.update(re.findall(r"[A-Za-z_]\w*", code))
+            public[stem(path)].update(re.findall(r"[A-Za-z_]\w*", code))
         found = code_proxies.functions(text)
         rows = code.split("\n")
         for name, first, last, _ in found:
             short = name.split("::")[-1]
-            fns.append((path, short, set(re.findall(r"[A-Za-z_]\w*", "\n".join(rows[first - 1:last])))))
+            # its own name on its first line is no call: a class's OnCreate is not every OnCreate's caller
+            fns.append((path, short, set(re.findall(r"[A-Za-z_]\w*", "\n".join(rows[first - 1:last]))) - {short}))
             lines = changes.get(path, set()) if path in changes else set()
             if path in changes and (lines is None or any(first <= n <= last for n in lines)):
                 names.add((path, short))
@@ -153,15 +175,32 @@ def touched_screens(sources: dict, changes: dict) -> tuple[set, str]:
             names.update((path, n) for n in declared)
             if lost:
                 names.update((path, n.split("::")[-1]) for n, *_ in found)
-    whole = {s for s, spec in SCREENS.items() if any(f in changes for f in spec.get("files", ()))}
     touched = called_by(fns, names, public)
-    hit = {s for s, spec in SCREENS.items() if any((HW_TEST, r) in touched for r in spec["roots"])} | whole
+    # A new file, or one whose functions were not read, is touched whole.
+    paths = {path for path, _ in touched} | {f for f, lines in changes.items() if lines is None or f not in sources}
+    hit = {s for s, spec in SCREENS.items()
+           if any(f in paths for f in spec["files"]) or any(r in touched for r in spec.get("roots", ()))}
     return hit, f"{len(touched)} function(s) and name(s) touched in {', '.join(ui[:3])}"
 
 
-def called_by(fns: list, names: set, public: set) -> set:
+def stem(path: str) -> str:
+    return path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+
+
+def exported(path: str, name: str, public: dict) -> bool:
+    """Whether a name `path` defines is seen by other files: declared in its own header — the header itself, or one of the
+    same stem (button.cpp's button.h) — or, for a source with no header of its stem, in any header. A screen's class
+    methods (OnCreate, Build), declared in no header of the screen's, stay its own."""
+    everywhere = set().union(*public.values()) if public else set()
+    if path.endswith((".h", ".hpp")):
+        return name in everywhere
+    return name in public.get(stem(path), everywhere)
+
+
+def called_by(fns: list, names: set, public: dict) -> set:
     """Every (path, name) the touched names reach upward: a function is touched when it names a touched one — in its
-    own file, or in another by a name a header declares."""
+    own file, or in another by a name the touched one's header declares (`exported`). `public` holds each header's
+    names by its stem."""
     touched = set(names)
     grew = True
     while grew:
@@ -173,7 +212,7 @@ def called_by(fns: list, names: set, public: set) -> set:
             if (path, short) in touched:
                 continue
             for n in idents & set(by_name):
-                if path in by_name[n] or n in public:
+                if path in by_name[n] or any(exported(p, n, public) for p in by_name[n]):
                     touched.add((path, short))
                     grew = True
                     break
@@ -226,7 +265,7 @@ WORKTREES = ROOT / ".cache/harness/worktrees"
 
 
 def metric_key(m: dict) -> tuple:
-    """A metric's place, kept across an edit elsewhere: its dimension, its name, its view — a kit page's number
+    """A metric's place, kept across an edit elsewhere: its dimension, its name, its view — a paged screen's page number
     dropped, since a page added before it renumbers the rest — and the words it quotes."""
     where = str(m.get("where", ""))
     view = re.sub(r"\s+p\d+$", "", where.split(":", 1)[0].strip())
@@ -234,8 +273,8 @@ def metric_key(m: dict) -> tuple:
 
 
 def masked(m: dict) -> tuple:
-    """A metric's place with the words it quotes masked: its dimension, its name and its `where` — a kit page's
-    number dropped — with each quoted text `''`, so the px and the layout words it reads must stay as they were."""
+    """A metric's place with the words it quotes masked: its dimension, its name and its `where` — a paged screen's
+    page number dropped — with each quoted text `''`, so the px and the layout words it reads must stay as they were."""
     view, _, rest = str(m.get("where", "")).partition(":")
     return m.get("dimension"), m.get("name"), re.sub(r"\s+p\d+$", "", view.strip()), re.sub(r"'[^']*'", "''", rest)
 
@@ -254,13 +293,13 @@ def outside(m: dict) -> float:
 def with_base(data: dict, base: dict) -> dict:
     """Each metric with `base`, its value at the same place at the base — the one with the same `where`, else the
     farthest out of those left at its key — or null when the base has no such place left. Each base metric is matched
-    once: a second violation at a key the base held once is new, even on a renumbered kit page.
+    once: a second violation at a key the base held once is new, even on a renumbered page.
     A place renamed — the words it quotes changed, as a label reworded — is the same place when the base has an
     offender of the same metric on the same view left unmatched whose `where` reads the same once the quoted words are
     masked (the same px, the same layout words), out of range by as much or more: matched one to one, the
     farthest-out offender here first, each to the nearest such base offender, so its value then decides. An old one
     fixed while a new one at another gap appears, a second new place, or one farther out finds none and stays new
-    (.agents/HARNESS.md §12.5). Places split across a page break that moved — the base's `a; b` on one kit page, here
+    (.agents/HARNESS.md §12.5). Places split across a page break that moved — the base's `a; b` on one page of a screen, here
     `a` on it and `b` on the next — are carried when the base's offenders left on the view held each, word for word."""
     index = defaultdict(list)
     for b in base.get("metrics", []):
@@ -295,7 +334,7 @@ def with_base(data: dict, base: dict) -> dict:
         if pick is not None:
             pool.remove(pick)
             picks[k], renamed[k] = pick, pick.get("where")
-    # A page split: a kit page's places moved across a page break, as a section grown above them pushes one onto the
+    # A page split: a page's places moved across a page break, as a row grown above them pushes one onto the
     # next page. An offender here with no base yet, counting one per place it lists (`a; b`), is carried when the base
     # offenders left on the same view, of the same metric, held each of those places word for word — each base place
     # taken once.
@@ -442,7 +481,7 @@ def self_test() -> int:
         {"dimension": "hierarchy", "name": "type sizes on the view", "value": 2, "range": [1, 3], "ok": True,
          "where": "home"},
         {"dimension": "spacing", "name": "spacing values off the token scale", "value": 1, "range": [0, 0], "ok": False,
-         "where": "kit p9: 28 px"},
+         "where": "settings p9: 28 px"},
     ]}
     check(problems(good) == [], "a well-formed file keeps the contract")
     check(problems({"judge": "x", "metrics": [{"dimension": "d"}]}) != [], "a file missing keys breaks it")
@@ -468,42 +507,102 @@ checks = [0]
 
 
 def scope_checks(check) -> None:
-    """Which screens a change touches, on sources of the test's own, and the real hw_test.cpp holds every root."""
-    hw = """namespace hw_test {
+    """Which screens a change touches, on a deck of the test's own; and the real deck's files and roots are there, and every
+    screen named here is one the audit program emits."""
+    ui_h = """namespace agent_deck::layout {
+inline constexpr int32_t kChipTop = 140;
+inline lv_obj_t *Words(lv_obj_t *parent, const char *text)
+{
+    return ui::NewLabel(parent, text);
+}
+}  // namespace agent_deck::layout
+"""
+    home = """namespace agent_deck::home {
 namespace {
-lv_obj_t *s_label = nullptr;
-constexpr Entry kRows[] = {
-    {"One", "first"},
+class Home {
+public:
+    void Place(lv_obj_t *root)
+    {
+        lv_obj_t *chip = widgets::MakeChip(root, "1 needs you");
+        lv_obj_set_y(chip, layout::kChipTop);
+        layout::Words(root, "Usage");
+        stage_.Start();
+    }
+    Stage stage_;
 };
-void Shared(lv_obj_t *s) { lv_obj_clean(s); }
-// a comment
-void CreateDisplay(lv_obj_t *s) { Shared(s); widgets::MakeButton(s, "Go"); }
-void CreateKit(lv_obj_t *s) { Shared(s); widgets::MakeChip(s, "x"); s_label = nullptr; }
-std::unique_ptr<router::Screen> DisplayScreen() { return TestScreen(CreateDisplay); }
-std::unique_ptr<router::Screen> KitScreen() { return TestScreen(CreateKit); }
-void BuildHome(lv_obj_t *home) { for (const Entry &e : kRows) {} }
+Home s_home;
 }  // namespace
-}  // namespace hw_test
+void Create(lv_obj_t *root, lv_group_t *) { s_home.Place(root); }
+}  // namespace agent_deck::home
+"""
+    settings = """namespace agent_deck {
+namespace {
+class Settings final : public router::Screen {
+public:
+    void OnCreate(lv_obj_t *root, lv_group_t *) override
+    {
+        layout::Words(root, "Settings");
+        back_ = widgets::MakeButton(root, "Back");
+    }
+    void Start()
+    {
+        lv_obj_invalidate(back_);
+    }
+    // a comment
+
+private:
+    lv_obj_t *back_ = nullptr;
+};
+}  // namespace
+std::unique_ptr<router::Screen> SettingsScreen() { return std::make_unique<Settings>(); }
+}  // namespace agent_deck
+"""
+    deck = """namespace agent_deck {
+namespace {
+std::unique_ptr<router::Screen> ClosedRoute(const char *param)
+{
+    return ClosedScreen(param != nullptr);
+}
+constexpr router::Route kRoutes[] = {
+    {flow::kRouteSettings, router::NoParam<SettingsScreen>},
+    {flow::kRouteClosed, ClosedRoute},
+};
+}  // namespace
+}  // namespace agent_deck
 """
     button = "namespace widgets {\nlv_obj_t *MakeButton(lv_obj_t *p, const char *t)\n{\n    return Face(p, t);\n}\n}\n"
     chip = "namespace widgets {\nlv_obj_t *MakeChip(lv_obj_t *p, const char *t)\n{\n    return nullptr;\n}\n}\n"
     header = "namespace widgets {\nlv_obj_t *MakeButton(lv_obj_t *, const char *);\nlv_obj_t *MakeChip(lv_obj_t *, const char *);\n}\n"
-    src = {HW_TEST: hw, "components/widgets/src/button.cpp": button, "components/widgets/src/chip.cpp": chip,
+    stage_h = "namespace agent_deck {\nclass Stage {\npublic:\n    void Start();\n};\n}  // namespace agent_deck\n"
+    stage = "namespace agent_deck {\nvoid Stage::Start()\n{\n    voice_.Start();\n}\n}  // namespace agent_deck\n"
+    settings_h = "namespace agent_deck {\nstd::unique_ptr<router::Screen> SettingsScreen();\n}  // namespace agent_deck\n"
+    ui_path, home_path, settings_path = DECK + "deck_ui.h", DECK + "home_screen.cpp", DECK + "settings_screen.cpp"
+    src = {ui_path: ui_h, home_path: home, settings_path: settings, ROUTES: deck, DECK + "deck_stage.h": stage_h,
+           DECK + "deck_stage.cpp": stage, DECK + "settings_screen.h": settings_h,
+           "components/widgets/src/button.cpp": button, "components/widgets/src/chip.cpp": chip,
            "components/widgets/include/widgets/button.h": header}
     line = lambda text, needle: {next(k for k, ln in enumerate(text.split("\n"), 1) if needle in ln)}  # noqa: E731
+    homes = {s for s, spec in SCREENS.items() if home_path in spec["files"]}
+    settings_views = {"settings", "time zone sheet"}
+    routed = {s for s, spec in SCREENS.items() if (ROUTES, "kRoutes") in spec.get("roots", ())}
     cases = [
-        ("a change to one screen's create touches that screen", {HW_TEST: line(hw, "void CreateDisplay")}, {"display"}),
-        ("a widget change touches every screen that uses it", {"components/widgets/src/button.cpp": {4}}, {"display"}),
-        ("another widget, the screens that use it", {"components/widgets/src/chip.cpp": {4}},
-         {"kit", "keyboard", "dialog", "select sheet"}),
-        ("a shared helper touches each screen that calls it", {HW_TEST: line(hw, "void Shared")},
-         {"display", "kit", "keyboard", "dialog", "select sheet"}),
-        ("a static a screen reads touches it", {HW_TEST: line(hw, "s_label = nullptr;")},
-         {"kit", "keyboard", "dialog", "select sheet"}),
-        ("a row in an initializer touches what reads the array", {HW_TEST: line(hw, '"One"')}, {"home"}),
-        ("a comment touches no screen", {HW_TEST: line(hw, "// a comment")}, set()),
+        ("a change to one screen's create touches that screen and its overlay", {settings_path: line(settings, "MakeButton")},
+         settings_views),
+        ("a widget change touches every screen that uses it", {"components/widgets/src/button.cpp": {4}}, settings_views),
+        ("another widget, the screens that use it", {"components/widgets/src/chip.cpp": {4}}, homes),
+        ("a shared helper in deck_ui.h touches each screen that calls it", {ui_path: line(ui_h, "return ui::NewLabel")},
+         homes | settings_views),
+        ("a constant a screen reads touches it", {ui_path: line(ui_h, "kChipTop = 140")}, homes),
+        ("a row in the routes table touches every routed screen", {ROUTES: line(deck, "kRouteSettings")}, routed),
+        ("the closed page's factory touches the closed pages", {ROUTES: line(deck, "return ClosedScreen")},
+         {"closed answered", "closed timed out"}),
+        ("the stage's code touches the screens that hold one", {DECK + "deck_stage.cpp": {4}}, homes),
+        ("a screen's own method, named as another's header names one, touches that screen only",
+         {settings_path: line(settings, "lv_obj_invalidate")}, settings_views),
+        ("a comment touches no screen", {settings_path: line(settings, "// a comment")}, set()),
+        ("a new file of a screen's touches it whole", {DECK + "waiting_screen.h": None}, {"needs you"}),
         ("the foundation touches every screen", {"components/router/router.cpp": {1}}, set(SCREENS)),
-        ("home's own file touches home", {"components/app_shell/screen_home.cpp": {3}}, {"home"}),
+        ("home's own file touches home's states", {"components/app_shell/screen_home.cpp": {3}}, homes),
         ("no UI source, no screen", {".agents/skills/x/SKILL.md": {1}, "docs/A.md": None}, set()),
     ]
     for name, changes, want in cases:
@@ -512,70 +611,79 @@ void BuildHome(lv_obj_t *home) { for (const Entry &e : kRows) {} }
         check(got == want, f"{name}: {sorted(got)}, want {sorted(want)}")
     m = lambda *screens: {"screens": list(screens)}  # noqa: E731
     checks[0] += 3
-    check(in_scope(m("kit"), {"kit"}) and not in_scope(m("about"), {"kit"}), "a metric is kept for its screens only")
-    check(in_scope(m("hw.unmapped"), {"kit"}) and not in_scope(m("kit"), set()), "an unmapped screen goes with any "
+    check(in_scope(m("settings"), {"settings"}) and not in_scope(m("request"), {"settings"}),
+          "a metric is kept for its screens only")
+    check(in_scope(m("deck.unmapped"), {"settings"}) and not in_scope(m("settings"), set()), "an unmapped screen goes with any "
           "UI change; nothing touched keeps nothing")
-    # The base: a place is matched by its key — a kit page renumbered is the same place; new words are a new one.
+    # The base: a place is matched by its key — a page renumbered is the same place; new words are a new one.
     off = {"dimension": "spacing", "name": "spacing values off the token scale", "value": 1, "range": [0, 0],
-           "ok": False, "where": "kit p10: 28 px between blocks, above at 'Brightness'"}
+           "ok": False, "where": "settings p10: 28 px between blocks, above at 'Brightness'"}
     edges = {"dimension": "balance", "name": "left edges", "value": 5, "range": [1, 3], "ok": False,
-             "where": "kit p18: 24 px 'UI kit'; 39 px 'Status'"}
+             "where": "settings p18: 24 px 'Sound'; 39 px 'Status'"}
     base = {"commit": "abc",
-            "metrics": [off, edges, dict(edges, value=4, where="kit p18: 2 px 'UI kit'; 3 px 'Status'")]}
-    data = {"metrics": [dict(off, where="kit p11: 28 px between blocks, above at 'Brightness'"), dict(edges),
-                        dict(edges, where="kit p19: 9 px 'UI kit'; 8 px 'Status'"),
-                        dict(off, where="kit p12: 20 px between blocks, above at 'Contrast'")]}
+            "metrics": [off, edges, dict(edges, value=4, where="settings p18: 2 px 'Sound'; 3 px 'Status'")]}
+    data = {"metrics": [dict(off, where="settings p11: 28 px between blocks, above at 'Brightness'"), dict(edges),
+                        dict(edges, where="settings p19: 9 px 'Sound'; 8 px 'Status'"),
+                        dict(off, where="settings p12: 20 px between blocks, above at 'Contrast'")]}
     got = [m["base"] for m in with_base(data, base)["metrics"]]
     checks[0] += 3
     check(got == [1, 5, 4, None], f"each metric's base is the value at its place, else the farthest out left at its "
           f"key, none at a new place: {got}")
-    twice = {"metrics": [dict(off, where="kit p11: 28 px between blocks, above at 'Brightness'"),
-                         dict(off, where="kit p14: 28 px between blocks, above at 'Brightness'")]}
+    twice = {"metrics": [dict(off, where="settings p11: 28 px between blocks, above at 'Brightness'"),
+                         dict(off, where="settings p14: 28 px between blocks, above at 'Brightness'")]}
     got = [m["base"] for m in with_base(twice, {"metrics": [off]})["metrics"]]
     check(got == [1, None], f"a second violation at a place the base held once is new, not carried: {got}")
-    # A renamed place: "Set clock" → "Set", the Clock screen's two off-scale gaps unchanged.
-    clock = dict(off, value=2, screens=["clock"], where="clock: 40 px between blocks, above at 'Set clock'; 80 px "
-                                                        "between blocks, above at 'Now 09:41'")
-    renamed = lambda v: dict(clock, value=v, where=clock["where"].replace("'Set clock'", "'Set'"))  # noqa: E731
+    # A renamed place: "Wrong password" → "Wrong key", the failed Wi-Fi step's two off-scale gaps unchanged.
+    failed = dict(off, value=2, screens=["wifi failed"], where="wifi failed: 40 px between blocks, above at 'Wrong password'; "
+                                                              "80 px between blocks, above at 'Retry'")
+    renamed = lambda v: dict(failed, value=v, where=failed["where"].replace("'Wrong password'", "'Wrong key'"))  # noqa: E731
     checks[0] += 3
-    got = with_base({"metrics": [renamed(2)]}, {"metrics": [clock]})["metrics"][0]
-    check(got["base"] == 2 and got.get("base_where") == clock["where"],
+    got = with_base({"metrics": [renamed(2)]}, {"metrics": [failed]})["metrics"][0]
+    check(got["base"] == 2 and got.get("base_where") == failed["where"],
           f"a renamed place with the same value is carried, its base's place named: {got.get('base')}")
-    got = with_base({"metrics": [renamed(3)]}, {"metrics": [clock]})["metrics"][0]
+    got = with_base({"metrics": [renamed(3)]}, {"metrics": [failed]})["metrics"][0]
     check(got["base"] is None, f"a renamed place farther out than the base's is new: {got['base']}")
-    other = dict(off, where="kit p12: 20 px between blocks, above at 'Contrast'")
-    got = [m["base"] for m in with_base({"metrics": [dict(off, where="kit p11: 28 px between blocks, above at 'Hue'"),
+    other = dict(off, where="settings p12: 20 px between blocks, above at 'Contrast'")
+    got = [m["base"] for m in with_base({"metrics": [dict(off, where="settings p11: 28 px between blocks, above at 'Hue'"),
                                                      other]}, {"metrics": [off]})["metrics"]]
     check(got == [1, None], f"one renamed place takes the base's one offender; an extra place stays new: {got}")
-    old = dict(off, where="kit p3: 28 px between blocks, above at 'Old'")
+    old = dict(off, where="settings p3: 28 px between blocks, above at 'Old'")
     checks[0] += 2
-    got = with_base({"metrics": [dict(off, where="kit p9: 36 px between blocks, above at 'New'")]},
+    got = with_base({"metrics": [dict(off, where="settings p9: 36 px between blocks, above at 'New'")]},
                     {"metrics": [old]})["metrics"][0]
     check(got["base"] is None, f"an old place fixed and a new one at another gap on the view is new, not a rename: "
                                f"{got['base']}")
-    got = with_base({"metrics": [dict(off, where="kit p4: 28 px between blocks, above at 'New'")]},
+    got = with_base({"metrics": [dict(off, where="settings p4: 28 px between blocks, above at 'New'")]},
                     {"metrics": [old]})["metrics"][0]
     check(got["base"] == 1, f"the same px with its words changed, on a renumbered page, is a rename: {got['base']}")
-    # A page split: kit p13's two off-scale gaps, pushed onto p13 and p14 by a page break that moved.
+    # A page split: settings p13's two off-scale gaps, pushed onto p13 and p14 by a page break that moved.
     a, b = "28 px between blocks, above at 'Networks in range'", "19 px between blocks, above at 'Wrong password'"
-    both = dict(off, value=2, where=f"kit p13: {a}; {b}")
-    split = [dict(off, where=f"kit p13: {a}"), dict(off, where=f"kit p14: {b}")]
+    both = dict(off, value=2, where=f"settings p13: {a}; {b}")
+    split = [dict(off, where=f"settings p13: {a}"), dict(off, where=f"settings p14: {b}")]
     checks[0] += 3
     got = with_base({"metrics": [dict(x) for x in split]}, {"metrics": [both]})["metrics"]
     check([m["base"] for m in got] == [1, 1] and got[1].get("base_where") == both["where"],
           f"places split across a page break are carried, the base's page named: {[m['base'] for m in got]}")
-    got = with_base({"metrics": [dict(x) for x in split] + [dict(off, where=f"kit p15: {a}")]},
+    got = with_base({"metrics": [dict(x) for x in split] + [dict(off, where=f"settings p15: {a}")]},
                     {"metrics": [both]})["metrics"]
     check([m["base"] for m in got] == [1, 1, None], f"a base place taken once: a third copy is new: "
                                                     f"{[m['base'] for m in got]}")
-    got = with_base({"metrics": [dict(off, value=2, where=f"kit p14: {b}; 36 px between blocks, above at 'New'")]},
+    got = with_base({"metrics": [dict(off, value=2, where=f"settings p14: {b}; 36 px between blocks, above at 'New'")]},
                     {"metrics": [both]})["metrics"][0]
     check(got["base"] is None, f"a split page with a place the base did not hold is new: {got['base']}")
     check(with_base({"metrics": []}, base)["base_commit"] == "abc", "the results name the base they were held against")
-    real = (ROOT / HW_TEST).read_text(errors="replace") if (ROOT / HW_TEST).is_file() else ""
-    defined = {n.split("::")[-1] for n, *_ in code_proxies.functions(real)}
-    missing = sorted({r for spec in SCREENS.values() for r in spec["roots"]} - defined)
-    check(not real or not missing, f"every screen's root is a function in {HW_TEST}: missing {missing}")
+    # The real deck: every screen's files and roots are there, and every screen named here is one the audit program emits.
+    checks[0] += 2
+    gone = sorted({f for spec in SCREENS.values() for f in spec["files"] if not (ROOT / f).is_file()})
+    for path, name in sorted({r for spec in SCREENS.values() for r in spec.get("roots", ())}):
+        text = (ROOT / path).read_text(errors="replace") if (ROOT / path).is_file() else ""
+        defined = {n.split("::")[-1] for n, *_ in code_proxies.functions(text)}
+        if name not in defined and not re.search(rf"\b{name}\s*(\[[^\]]*\])?\s*=", code_proxies.blank(text)):
+            gone.append(f"{path}: {name}")
+    check(not gone, f"every screen's file and root is in the deck: missing {gone}")
+    audit = ROOT / "tests/host/screen_audit_lvgl_test.cpp"
+    emitted = set(re.findall(r'"([a-z][a-z -]*)"', audit.read_text(errors="replace"))) if audit.is_file() else set(SCREENS)
+    check(set(SCREENS) <= emitted, f"every screen mapped is one the audit names: {sorted(set(SCREENS) - emitted)} are not")
 
 
 def main(argv: list) -> int:

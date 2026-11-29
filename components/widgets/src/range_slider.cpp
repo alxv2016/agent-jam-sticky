@@ -130,7 +130,7 @@ void OnPressLost(lv_event_t *e)
 // A finger lands the value where it lifts, to the nearest step: one refresh, never one a frame.
 void OnReleased(lv_event_t *e)
 {
-    // A touch that began as a drag of the page behind — the kit page scrolls — is that drag's, not a value: LVGL names the
+    // A touch that began as a drag of the page behind — a page that scrolls — is that drag's, not a value: LVGL names the
     // object the pointer scrolled, and it is not a tap on this track.
     lv_indev_t *indev = lv_indev_active();
     if (detail::FromKeys() || indev == nullptr || lv_indev_get_scroll_obj(indev) != nullptr) {

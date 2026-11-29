@@ -4,7 +4,7 @@
     screenshot.py [--port PORT] [-o shot.png]
 
 The board sends the one-bit frame on the glass — the frame the last refresh drew, 800 x 480 native — as base64 lines
-marked `@shot` (hw_test's console). The PNG is the glass as you hold it: portrait, 480 x 800, black and white, the
+marked `@shot` (the bench console's, components/bench_console). The PNG is the glass as you hold it: portrait, 480 x 800, black and white, the
 frame turned back from the controller's landscape (lvgl_display's ToNative: the screen's top edge is the frame's column
 799). A grey frame is not sent: the board answers `@shot none` until a one-bit frame is drawn again. The shot takes
 about six seconds at 115200 baud. The port is the one Sticky attached, or --port; the agent bridge lends it for the

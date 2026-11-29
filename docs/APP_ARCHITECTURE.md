@@ -35,20 +35,20 @@ down at the board — never at a feature.**
 | `components/board` | The bring-up: the power latch, the buses, the panel on either controller, charging, sleep and power-off, in the spec's order | `board_config`, `epaper`, `ssd1677`, `ssd2677` |
 | `components/epaper` | The glass as both controllers present it: the `Panel` interface and the SPI bus they share | ESP-IDF's drivers |
 | `components/ssd1677`, `components/ssd2677` | Each display controller's driver, in Seeed's command sequences — the refreshes are [STICKY_EPAPER_WAVEFORMS](STICKY_EPAPER_WAVEFORMS.md) | `epaper` |
-| `components/devices` | The SHT40, IMU, fuel gauge, RTC (keeping UTC: the time read with `ReadLocalTime`, set with `SetUtc` or `SetLocalTime`, its registers with `ReadClock` and `SetClock`; STICKY_AGENT_DECK §11), buzzer, microphone and card, read as Seeed's demos do; the buzzer's note player, a task of its own that alone drives the LEDC channel, playing DESIGN.md's ten sound words by `sound::Word` (`sounds.h`) or a table in `sound_rules.h`'s format (STICKY_HARDWARE_SPECS §4.2), and the mascot's moments by `sound::Moment`, held by `QueueMoment` and played in turn by `PlayMoments` as a frame goes to the glass (STICKY_DESIGN_TOKENS §5); and the mascot's music under them, kept in time with its move (`PlayMusic`, `StopMusic`); the product's sound setting, `SetMuted`, silencing all of it but the hardware test's `Tone`; the cable's power, `UsbPresent` | `board`, `board_config`, `bq27220`, `pcf8563`, `design_tokens` — the sounds' note type is the tokens' |
+| `components/devices` | The SHT40, IMU, fuel gauge, RTC (keeping UTC: the time read with `ReadLocalTime`, set with `SetUtc` or `SetLocalTime`, its registers with `ReadClock` and `SetClock`; STICKY_AGENT_DECK §11), buzzer, microphone and card, read as Seeed's demos do; the buzzer's note player, a task of its own that alone drives the LEDC channel, playing DESIGN.md's ten sound words by `sound::Word` (`sounds.h`) or a table in `sound_rules.h`'s format (STICKY_HARDWARE_SPECS §4.2), and the mascot's moments by `sound::Moment`, held by `QueueMoment` and played in turn by `PlayMoments` as a frame goes to the glass (STICKY_DESIGN_TOKENS §5); and the mascot's music under them, kept in time with its move (`PlayMusic`, `StopMusic`); the product's sound setting, `SetMuted`, silencing all of it; the cable's power, `UsbPresent` | `board`, `board_config`, `bq27220`, `pcf8563`, `design_tokens` — the sounds' note type is the tokens' |
 | `components/lvgl_display` | LVGL on the glass: LVGL's task, its stack 12 KB in internal RAM (`kTaskStackBytes`, STICKY_AGENT_DECK §8.1); the display, its refresh policy and the SSD1677's scans, touch and the buttons; the press's tick, a widget's sound cue (`PlayCue`) and the frame hook (`SetFrameHook`, run as each rendered frame goes to the glass — the mascot's moments), each through a function the shell sets, so no widget reaches the buzzer; and where the LVGL task's large tables live (`in_psram.h`, §2) | `board`, `board_config`, `design_tokens`, `epaper`, `gt911`, LVGL |
 | `components/ui` | DESIGN.md's look in LVGL — the theme: the fonts, the styles, the focus ring, and the regions and text: the status bar, labels and dividers | `lvgl_display`, `design_tokens`, LVGL |
 | `components/widgets` | DESIGN.md's kit as LVGL objects, one header and source per widget under `include/widgets/` and `src/`, built from `ui`'s theme as [the agent deck's](STICKY_DESIGN_TOKENS.md#9-the-ring-outside-and-the-ported-widgets) widgets are from its theme, with the deck's three status marks, its Wi-Fi status mark, its Wi-Fi, settings and link glyphs and the choice card's check, at one bit under `marks/`, and the deck port's opt-in additions (STICKY_DESIGN_TOKENS §14), and the deck's Claude's mascot (`mascot.h`, STICKY_DESIGN_TOKENS §13), which tells its moments to a function its page sets: `MakeX(parent, …)` for a styled widget, `X MakeX(…)` with `SetX` / `UpdateX` for a composite; the select sheet, the dialog and the keyboard open as overlays on the router's stack (§7) | `ui`, `design_tokens`, `lvgl_display`, `router`, `board_config` (the mascot's glass size, asserted), LVGL |
 | `components/router` | The screen stack, the overlay stack and the routes: each screen's root and each screen's and overlay's focus group, a screen's lifecycle, Push, Pop and GoTo by object or by id, with no transitions (§7) | `lvgl_display`, `design_tokens`, LVGL, ESP-IDF's `esp_common`, `heap` and `log` |
 | `components/design_tokens` | DESIGN.md's tokens as one header (STICKY_DESIGN_TOKENS §6) | — |
-| `components/mascot_voice` | How a page lets Claude's mascot be heard: its moments told to the buzzer as each frame is drawn and its music kept in time with its move (`mascot_voice.h`), and the rules for the music with no LVGL (`mascot_voice_rules.h`); shared by the hardware test's mascot page and the agent deck's screens so neither includes the other's header | `devices`, `widgets`, LVGL |
-| `components/uart_line` | UART0 as text lines: one driver and one reader task own the cable through the CH343P, and each line goes to the reader whose prefix it starts with, else the default — the agent deck's link takes `@deck ` and `mock`, the hardware test's console the rest (`uart_line.h`; STICKY_HARDWARE_SPECS §2, STICKY_AGENT_DECK §10); `WriteLine` sends one line whole, up to 1 KB | ESP-IDF's UART driver |
+| `components/mascot_voice` | How a page lets Claude's mascot be heard: its moments told to the buzzer as each frame is drawn and its music kept in time with its move (`mascot_voice.h`), and the rules for the music with no LVGL (`mascot_voice_rules.h`); used by the agent deck's screens | `devices`, `widgets`, LVGL |
+| `components/uart_line` | UART0 as text lines: one driver and one reader task own the cable through the CH343P, and each line goes to the reader whose prefix it starts with, else the default — the agent deck's link takes `@deck ` and `mock`, the bench console the rest (`uart_line.h`; STICKY_HARDWARE_SPECS §2, STICKY_AGENT_DECK §10); `WriteLine` sends one line whole, up to 1 KB | ESP-IDF's UART driver |
 | `components/wifi_station` | The radio as a Wi-Fi station on 2.4 GHz: a scan, one network joined and left, its addresses and signal, its events handed to the caller's task; generic, it keeps no network and logs no name — the agent deck's Wi-Fi drives it (`wifi_station.h`; STICKY_AGENT_DECK §12) | ESP-IDF's `esp_wifi`, `esp_netif`, `esp_event` |
 | `components/net_server` | The deck on the network: its TLS identity made once and kept in NVS, its name on mDNS and a TLS server taking one session at a time, its lines only after the client answers a challenge with the pairing's key; generic, no board and no app — the agent deck's Wi-Fi starts and stops it (`net_server.h`; STICKY_AGENT_DECK §12.7) | ESP-IDF's `esp-tls`, `mbedtls`, `lwip`; `espressif/mdns` |
-| `components/power_leave` | How the board leaves: the sequence that silences the buzzer, sets or clears the RTC wake, replaces the screens above home with a frame the caller gives, draws it in full, puts the panel to sleep and then powers off or deep-sleeps (`power_leave.h`; STICKY_HARDWARE_SPECS §5.3), run from a timer and not inside a click; shared by the hardware test's Sleep, Power off and Off, 60 s buttons and the agent deck's Power button, each with its own frame, so neither includes the other's header | `board`, `devices`, `lvgl_display`, `router`, LVGL |
-| `components/chiptune` | The agent deck's 8-bit sounds and its synth (`chiptune.h`), ported unchanged but for the namespace: the deck's notes, which the hardware test's `sound ab` plays on the buzzer's note player beside the mascot's tokens (STICKY_HARDWARE_SPECS §4.2) | Nothing of the app's |
+| `components/power_leave` | How the board leaves: the sequence that silences the buzzer, clears the RTC wake, replaces the screens above home with a frame the caller gives, draws it in full, puts the panel to sleep and then powers off or deep-sleeps (`power_leave.h`; STICKY_HARDWARE_SPECS §5.3), run from a timer and not inside a click; the agent deck's Power button uses it with its own frame | `board`, `devices`, `lvgl_display`, `router`, LVGL |
+| `components/chiptune` | The agent deck's 8-bit sounds and its synth (`chiptune.h`), ported unchanged but for the namespace: the deck's notes, which the bench console's `sound ab` plays on the buzzer's note player beside the mascot's tokens (STICKY_HARDWARE_SPECS §4.2) | Nothing of the app's |
 | `components/gt911`, `bq27220`, `pcf8563`, `debug_logging` | Seeed's drivers for the touch controller, the fuel gauge and the clock, as Seeed ships them under their MIT licence (`LICENSE` beside each) | ESP-IDF's drivers |
-| `components/<feature>` | One feature: its `Install()` and what it registers — `hw_test`, the bench screens, each a route on the router's stack, its own home `hw.home`; `agent_deck`, which claims home and registers the deck's routes ([STICKY_AGENT_DECK](STICKY_AGENT_DECK.md)) | `app_hooks`, `board`, `board_config`, shared components — `router`, `mascot_voice` and `power_leave` among them |
+| `components/<feature>` | One feature: its `Install()` and what it registers — `bench_console`, a feature with no screen, the serial console on UART0; `agent_deck`, which claims home and registers the deck's routes ([STICKY_AGENT_DECK](STICKY_AGENT_DECK.md)) | `app_hooks`, `board`, `board_config`, shared components — `router`, `mascot_voice` and `power_leave` among them |
 
 `MINIMAL_BUILD` is on: a component is built only when something requires it, so a feature that is not listed is not
 built.
@@ -100,8 +100,8 @@ E1–E5.**
 **A feature is a component with an `Install()` in its own namespace, and one line in `main/app_features.def`; the
 `esp-idf-setup` skill holds the steps.**
 
-- **`components/hw_test` is the shape to copy**: a `CMakeLists.txt` that requires only what the feature uses, and a
-  `<name>.cpp` whose `<name>::Install()` registers with `app_hooks` — here, its routes in a `kBoardUp` step, its home `hw.home` among them.
+- **`components/bench_console` is the smallest shape to copy**: a `CMakeLists.txt` that requires only what the feature uses, and a
+  `<name>.cpp` whose `<name>::Install()` registers with `app_hooks` — here, two `kReady` boot steps, one noting what started the boot and one starting the console. A feature with screens registers its routes in a `kBoardUp` step instead, as `agent_deck` does.
   A feature that is the app — `agent_deck` — claims home instead (§7).
 - **A screen is a route on the router's stack** (§7), built into the root the router makes — styled by `ui::StyleScreen`
   — from `ui`'s `NewStatusBar` and the kit's `widgets` controls, the list row `widgets::MakeListRow` among them. Its
@@ -150,7 +150,7 @@ the status line into. `components/router` holds it: `router.h`, `screen.h`, `rou
 
 ### Home
 
-**Home is the app's first screen and the stack's bottom, and a feature may own all of it.** Without one, the shell draws its status bar, `Agent Jam Sticky`, and each feature's `OnHomeBuilt` builder adds to it. A feature that is the product's face calls `app_hooks::ClaimHome` from its `Install()` with its screen's four calls: `create`, `enter`, `exit` and `covered`. They are plain functions, so `app_hooks` names no router type (E2). The shell makes the root from them (`screen_home::Make`): it styles the root as the glass and places nothing of its own, so the feature draws every region, status bar or none. One claim; a second is logged and ignored. The agent deck claims it (`components/agent_deck`, [STICKY_AGENT_DECK](STICKY_AGENT_DECK.md)). The hardware test's list of screens is its own route `hw.home` under the status bar `Hardware test`, and the console's `hw` word opens it over home. Home is built once and never popped, so a feature that changes what its home shows (the deck's startup screen, then its carousel) changes it in place. The deck's settings open the hardware test by its route id, `hw.home`, found with `router::FindRoute` and never by a header, so the two features stay apart (E4). The Hardware test row opens it in the settings' place (`router::GoToRoute`). The stack then runs home, `hw.home`, Display and one of Display's own pages, the router's four.
+**Home is the app's first screen and the stack's bottom, and a feature may own all of it.** Without one, the shell draws its status bar, `Agent Jam Sticky`, and each feature's `OnHomeBuilt` builder adds to it. A feature that is the product's face calls `app_hooks::ClaimHome` from its `Install()` with its screen's four calls: `create`, `enter`, `exit` and `covered`. They are plain functions, so `app_hooks` names no router type (E2). The shell makes the root from them (`screen_home::Make`): it styles the root as the glass and places nothing of its own, so the feature draws every region, status bar or none. One claim; a second is logged and ignored. The agent deck claims it (`components/agent_deck`, [STICKY_AGENT_DECK](STICKY_AGENT_DECK.md)). Home is built once and never popped, so a feature that changes what its home shows (the deck's startup screen, then its carousel) changes it in place.
 
 ### The lifecycle
 
@@ -167,14 +167,14 @@ the status line into. `components/router` holds it: `router.h`, `screen.h`, `rou
 
 - **A screen change closes the overlays first**: `Push`, `GoTo`, `Pop` and `PopToRoot` begin with `DismissOverlays`, since an
   overlay belongs to the screen it stands on.
-- **What `OnEnter` starts, `OnExit` stops** — a timer, a key observer, a benchmark's preset. A screen is exited whenever it
+- **What `OnEnter` starts, `OnExit` stops** — a timer, a key observer, a refresh preset. A screen is exited whenever it
   stops being the top one, covered or popped, and entered again when it comes back; only the top screen runs.
 - **`OnCreate` builds and starts nothing.** A factory may build a screen that a full stack then refuses.
 - **The stack stops at `router::kMaxDepth`, four** — home, a screen, a sub-screen and one over it.
   LVGL allocates with the C library's `malloc` (`CONFIG_LV_USE_STDLIB_MALLOC`), whose blocks under 16 KB come from internal
   RAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`, 16384), so screens kept under one another fill it: each push logs the internal
   heap's free bytes and its largest block, and a push past four is refused. A popped or replaced screen's objects outlive it
-  until LVGL's next timer pass, so a `GoTo`, or a `PopToRoot` and a `Push` in one call (the bench's page walk), holds the old
+  until LVGL's next timer pass, so a `GoTo`, or a `PopToRoot` and a `Push` in one call, holds the old
   screens and the new one together for that moment.
 - **Every root is press-locked** (`lv_obj_set_press_lock`): LVGL sets the flag on every object with a parent, and a screen has
   none, so a press that began on the background would otherwise be handed to whatever the finger slides over.
@@ -237,8 +237,8 @@ opened, up to `router::kMaxOverlays` (four); it builds and draws nothing of them
 - **The widgets on it** are the select sheet and the dialog, built on the screen they cover behind a full-glass catcher that
   eats a touch outside them, and the keyboard, a full-glass overlay with its own screen. Each holds its `router::Overlay` in
   its own state and closes it from that state's delete event too. A screen deleted under it never leaves it on the stack.
-- **A covered screen stops what it does on its own**: hw_test's Sensors and Battery and power screens pause their timer in
-  `OnCovered(true)` and, uncovered, resume it and read at once (`lv_timer_ready`).
+- **A covered screen stops what it does on its own**: the deck's home stops the mascot's stage in `OnCovered(true)` and,
+  uncovered, starts it again and draws what changed (`home_screen.cpp`).
 
 ### The status line
 
@@ -271,8 +271,8 @@ The kit; DESIGN → Layout → Regions).
 
 ### Routes
 
-- **A route is an id and a factory** (`route.h`): `{"hw.display", router::NoParam<DisplayScreen>}`. Ids are lowercase, unique
-  and dotted under the screen they belong to (`hw.display.grays`); a factory returns nullptr to refuse a param, and
+- **A route is an id and a factory** (`route.h`): `{"deck.settings", router::NoParam<SettingsScreen>}`. Ids are lowercase, unique
+  and dotted under their feature (`deck.settings`, `deck.wifi`); a factory returns nullptr to refuse a param, and
   `NoParam` refuses any.
 - **A feature registers its table in a `kBoardUp` boot step** (§3), so its routes exist before home is drawn. A table with
   a taken or empty id is refused whole. `PushRoute` and `GoToRoute` answer `ESP_ERR_NOT_FOUND` for an unknown id and
@@ -287,7 +287,7 @@ The kit; DESIGN → Layout → Regions).
   back handler and the read hooks it is given (`SetKeyReadHook`, `SetTouchReadHook`), and `app_hooks` carries no router
   type (E2).
 - **Every call holds the LVGL lock** — from an LVGL event or timer, which hold it, or between `lvgl_display::Lock()` and
-  `Unlock()` on another task, as the bench console's page walk does. The router takes no lock of its own.
+  `Unlock()` on another task, as the bench console's `clean` and `key` words do. The router takes no lock of its own.
 
 ---
 

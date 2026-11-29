@@ -100,8 +100,6 @@ bool RtcStartedBoard();
 // Stops the RTC's timer and alarm, clears their flags and disables both interrupts: before any power-off, or an
 // interrupt left low powers the board straight back on (STICKY_HARDWARE_SPECS §5.3).
 esp_err_t ClearRtcWake();
-// Counts down `seconds` (1–255) at 1 Hz, then holds RTC_INTn low until cleared — a power-on from off.
-esp_err_t SetRtcWake(uint8_t seconds);
 
 // --- The buzzer --------------------------------------------------------------------------------------------------
 
@@ -113,7 +111,6 @@ void Play(sound::Word word);
 void Play(const sound::Sound &sound);
 void Silence();
 void Tick();             // the press feedback, sound.tick: 30 ms at 4 kHz
-void Tone(uint32_t ms);  // the full square at 4 kHz for this long, up to 65535 ms
 // Claude's mascot's moments (sounds.h Moment): QueueMoment holds one a page's mascot told, from LVGL's task; PlayMoments
 // plays those held, in the order told and never mixed, within sound.moments-max — one flipbook frame's hold — and drops the
 // rest, as the glass's next refresh starts (the shell calls it from lvgl_display's frame hook; MASCOT §6). A press's tick
@@ -129,8 +126,7 @@ void StopMusic();
 // Drops the moments held and not yet played: a page that stops its mascot, so none sounds over what comes next.
 void DropMoments();
 // The product's sound setting: muted, every call above is silent — a word, a sound, the press tick, the mascot's moments
-// and its music — and what plays stops; Tone alone still sounds, the hardware test's check that the buzzer works. Unmuted
-// at boot; any task.
+// and its music — and what plays stops. Unmuted at boot; any task.
 void SetMuted(bool muted);
 bool Muted();
 

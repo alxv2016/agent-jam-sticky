@@ -127,6 +127,16 @@ private:
         lv_obj_set_pos(col, dt::kSpacingEdge, 0);
         return col;
     }
+    // A step's head: "Step n of 3" over the step's title, `pair-sm` apart, one group, so the line under it stands as a group of its own
+    // (DESIGN → Layout → Spacing). `title` builds the title into the head.
+    template <typename Title>
+    lv_obj_t *StepHead(lv_obj_t *col, const char *step, Title title)
+    {
+        lv_obj_t *head = Column(col, dt::kSpacingContent);
+        lv_obj_t *words = Words(head, Type::kCaption, step);
+        TuckUnder(words, title(head));
+        return head;
+    }
     void CentreMiddle(lv_obj_t *col)
     {
         lv_obj_update_layout(page_);
@@ -187,17 +197,19 @@ private:
         Heading("Wi-Fi", nullptr);
         lv_obj_t *col = Middle();
         const char *cable = CableWords(false);
+        lv_obj_t *status = nullptr;
         if (!model::WifiOn()) {
-            widgets::MakeStackedStatusBlock(col, "Wi-Fi off", "Turn Wi-Fi on in Settings to connect.", widgets::StatusMark::kWifi);
+            status = widgets::MakeStackedStatusBlock(col, "Wi-Fi off", "Turn Wi-Fi on in Settings to connect.", widgets::StatusMark::kWifi);
         } else if (cable != nullptr) {
-            widgets::MakeStackedStatusBlock(col, "Not connected", cable, widgets::StatusMark::kLinkOff);
+            status = widgets::MakeStackedStatusBlock(col, "Not connected", cable, widgets::StatusMark::kLinkOff);
         } else {
-            widgets::MakeStackedStatusBlock(col, "Not connected", "Connect asks your Mac for its network.", widgets::StatusMark::kWifi);
+            status = widgets::MakeStackedStatusBlock(col, "Not connected", "Connect asks your Mac for its network.", widgets::StatusMark::kWifi);
         }
         CentreMiddle(col);
         Halves("Back", ButtonVariant::kOutline, OnBack, "Connect", ButtonVariant::kAction, OnConnect, &l, &r);
         if (!model::WifiOn() || cable != nullptr) {
             lv_obj_add_state(r, LV_STATE_DISABLED);  // never reached: Back is the walk's one stop
+            widgets::LinkDisabledReason(r, LastWordsIn(status));  // the status's line says why (DESIGN → States → Disabled)
             primary_ = l;
         } else {
             primary_ = r;
@@ -230,9 +242,8 @@ private:
     {
         Heading("Wi-Fi", nullptr);
         lv_obj_t *col = Middle();
-        Words(col, Type::kCaption, "Step 1 of 3");
-        MarginTop(Words(col, Type::kTitle, "Check your Mac"), dt::kSpacingXs);
-        MarginTop(Quiet(col, "Type your Mac password into its prompt.", Fit::kWrap), dt::kSpacingXs);
+        lv_obj_t *head = StepHead(col, "Step 1 of 3", [](lv_obj_t *h) { return Words(h, Type::kTitle, "Check your Mac"); });
+        StandUnder(head, Quiet(col, "Type your Mac password into its prompt.", Fit::kWrap), dt::kSpacingPairMd);
         StepBar(col, 0, widgets::StepState::kRunning, dt::kSpacingLg);
         CentreMiddle(col);
         primary_ = Centred("Cancel", ButtonVariant::kOutline, OnCancel);
@@ -273,13 +284,14 @@ private:
         const char *line = w.rejoin && says.rejoin != nullptr ? says.rejoin : cable != nullptr ? cable : says.line;
         Heading("Wi-Fi", nullptr);
         lv_obj_t *col = Middle();
-        widgets::MakeStackedStatusBlock(col, says.head, line, cable != nullptr ? widgets::StatusMark::kLinkOff : says.mark);
+        lv_obj_t *status = widgets::MakeStackedStatusBlock(col, says.head, line, cable != nullptr ? widgets::StatusMark::kLinkOff : says.mark);
         StepBar(col, w.failed_step, widgets::StepState::kFailed, dt::kSpacingXl);
         CentreMiddle(col);
         lv_obj_t *l = nullptr, *r = nullptr;
         Halves("Cancel", ButtonVariant::kOutline, OnCancel, "Retry", ButtonVariant::kAction, OnRetry, &l, &r);
         if (cable != nullptr) {
             lv_obj_add_state(r, LV_STATE_DISABLED);
+            widgets::LinkDisabledReason(r, LastWordsIn(status));  // the status's line names the cable
             primary_ = l;
         } else {
             primary_ = r;
@@ -292,9 +304,10 @@ private:
     {
         Heading("Wi-Fi", nullptr);
         lv_obj_t *col = Middle();
-        Words(col, Type::kCaption, "Step 3 of 3");
-        MarginTop(Step(col, Type::kTitle, "Pairing bridge", widgets::MarqueeKey(kScopeWifi, 0, 1)), dt::kSpacingXs);
-        MarginTop(Quiet(col, "Your Mac keeps the pairing."), dt::kSpacingXs);
+        lv_obj_t *head = StepHead(col, "Step 3 of 3", [](lv_obj_t *h) {
+            return Step(h, Type::kTitle, "Pairing bridge", widgets::MarqueeKey(kScopeWifi, 0, 1));
+        });
+        StandUnder(head, Quiet(col, "Your Mac keeps the pairing."), dt::kSpacingPairMd);
         StepBar(col, 2, widgets::StepState::kRunning, dt::kSpacingLg);
         CentreMiddle(col);
         primary_ = Centred("Cancel", ButtonVariant::kOutline, OnCancel);
@@ -305,11 +318,12 @@ private:
     {
         Heading("Wi-Fi", nullptr);
         lv_obj_t *col = Middle();
-        Words(col, Type::kCaption, "Step 2 of 3");
         char joining[model::kSsidChars + 12];
         std::snprintf(joining, sizeof joining, "Joining %s", w.network.name);
-        MarginTop(Step(col, Type::kTitle, joining, widgets::MarqueeKey(kScopeWifi, 0, 1)), dt::kSpacingXs);
-        MarginTop(Quiet(col, "This takes a few seconds."), dt::kSpacingXs);
+        lv_obj_t *head = StepHead(col, "Step 2 of 3", [&joining](lv_obj_t *h) {
+            return Step(h, Type::kTitle, joining, widgets::MarqueeKey(kScopeWifi, 0, 1));
+        });
+        StandUnder(head, Quiet(col, "This takes a few seconds."), dt::kSpacingPairMd);
         StepBar(col, 1, widgets::StepState::kRunning, dt::kSpacingLg);
         CentreMiddle(col);
         primary_ = Centred("Cancel", ButtonVariant::kOutline, OnCancel);

@@ -2,8 +2,6 @@
 // step it — UP to the value above — OK keeps and reports one change, holding OK and the footer's Cancel put the value back and
 // report none, a circular roller wraps with no at-end cue and any other stops at its ends with one, the footer shows Cancel and the
 // hint while it is open and the footer's parts again after, a tap steps and keeps, and one swipe steps once (STICKY_DESIGN_TOKENS §9).
-// Beside it, the Clock screen's set (components/hw_test/clock_rules.h): the date written is the RTC's as read just before the write, and a
-// failed set leaves the rollers at what the person chose.
 // run.sh builds LVGL's sources from managed_components (a firmware build fetches them) into build/host/lvgl, once, and the
 // sources named below, against stand-ins for the ESP-IDF headers (tests/host/stubs).
 // host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp
@@ -17,7 +15,6 @@
 #include "lvgl_display.h"
 #include "ui.h"
 #include "widgets/widgets.h"
-#include "../../components/hw_test/clock_rules.h"
 
 namespace dt = design_tokens;
 
@@ -437,65 +434,6 @@ void TestSwipe()
     Check(widgets::RollerValue(s_screen.hour) == 8, "holding OK puts back 8 after the swipes");
 }
 
-// The Clock screen's set: which moment is written, what is shown after it, and that a failed set leaves the chosen values.
-void TestClockSet()
-{
-    namespace cr = hw_test::clock_rules;
-    NewScreen();
-    // The person chooses 15 and, by the wrap, 03 on the two rollers.
-    Focus(s_screen.hour);
-    PressOk();
-    for (int i = 0; i < 7; ++i) {
-        Down();
-    }
-    PressOk();
-    Check(widgets::RollerValue(s_screen.hour) == 15, "the hour roller was kept at 15");
-
-    std::tm read_before{};
-    read_before.tm_year = 126;
-    read_before.tm_mon = 10;
-    read_before.tm_mday = 22;
-    read_before.tm_wday = 0;
-    std::tm today = read_before;  // the RTC has rolled over to the next day by the time Set is pressed
-    today.tm_mday = 23;
-    today.tm_wday = 1;
-    std::tm written{};
-    int writes = 0;
-    auto read_today = [&](std::tm *out) { *out = today; return true; };
-    auto write_ok = [&](const std::tm &when) { written = when; ++writes; return true; };
-
-    cr::SetOutcome ok = cr::Set(read_today, write_ok, &read_before, 15, 3);
-    Check(ok.ok && writes == 1, "a set writes once");
-    Check(written.tm_mday == 23 && written.tm_wday == 1 && written.tm_mon == 10, "the date written is the RTC's now, read just before the write: today, not the day the screen opened");
-    Check(written.tm_hour == 15 && written.tm_min == 3 && written.tm_sec == 0, "the hour and minute chosen, seconds at 0");
-    Check(ok.shown.tm_mday == 23 && ok.dated, "the date is kept for the next set");
-
-    // The clock will not read before the write: the last date read is kept; with none, 2026-01-01.
-    auto read_none = [&](std::tm *) { return false; };
-    cr::Set(read_none, write_ok, &read_before, 15, 3);
-    Check(written.tm_mday == 22, "an unreadable clock falls back to the date last read");
-    cr::Set(read_none, write_ok, nullptr, 15, 3);
-    Check(written.tm_year == 126 && written.tm_mon == 0 && written.tm_mday == 1 && written.tm_wday == 4, "and with none, to Thursday 2026-01-01");
-
-    // The write worked and the read-back does not: the screen shows the moment it wrote, never "not set" beside a success.
-    int reads = 0;
-    auto read_once = [&](std::tm *out) { if (reads++ == 0) { *out = today; return true; } return false; };
-    cr::SetOutcome blind = cr::Set(read_once, write_ok, &read_before, 15, 3);
-    Check(blind.ok && blind.shown.tm_hour == 15 && blind.shown.tm_min == 3, "a read-back that fails shows the time that was set");
-    char words[40];
-    cr::NowWords(words, sizeof words, blind.shown);
-    Check(std::string(words) == "Now 15:03", "as \"Now 15:03\"");
-    cr::SetWords(words, sizeof words, blind.shown);
-    Check(std::string(words) == "Clock set to 15:03", "and \"Clock set to 15:03\" on the status line");
-
-    // A failed write: no success, and the rollers keep what the person chose, not the clock's.
-    auto write_fails = [&](const std::tm &) { return false; };
-    cr::SetOutcome failed = cr::Set(read_today, write_fails, &read_before, widgets::RollerValue(s_screen.hour), 3);
-    Check(!failed.ok, "a failed write is not a set");
-    Check(widgets::RollerValue(s_screen.hour) == 15 && widgets::RollerSelected(s_screen.hour) == 15, "after a failed set the hour roller still reads 15, not the clock's 08");
-    Check(!widgets::RollerOpen(s_screen.hour) && s_changes == 1, "and nothing else about it moved");
-}
-
 }  // namespace
 
 int main()
@@ -529,7 +467,6 @@ int main()
     TestEnds();
     TestTouch();
     TestSwipe();
-    TestClockSet();
 
     std::printf("roller on LVGL: %d checks, %d failed\n", s_checks, s_failures);
     return s_failures == 0 ? 0 : 1;

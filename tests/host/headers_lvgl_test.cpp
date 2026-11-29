@@ -7,9 +7,8 @@
 
 #include "../../components/app_hooks/include/app_hooks.h"
 #include "../../components/app_shell/include/app_shell.h"
+#include "../../components/bench_console/sound_ab.h"
 #include "../../components/chiptune/include/chiptune.h"
-#include "../../components/hw_test/mascot_page.h"
-#include "../../components/hw_test/sound_ab.h"
 #include "../../components/lvgl_display/lvgl_display_priv.h"
 #include "../../components/router/include/router/route.h"
 #include "../../components/router/include/router/screen.h"

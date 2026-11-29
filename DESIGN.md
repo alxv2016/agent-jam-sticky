@@ -247,7 +247,7 @@ spacing:
   toggle-thumb-width: 52px
   slider-height: 52px
   button-width: 212px  # the standard button; a compact one is as wide as its words
-  button-back: 160px  # Back in words: the outline button alone at a footer's left, the settings', the Wi-Fi page's, the hardware test's
+  button-back: 160px  # Back in words: the outline button alone at a footer's left, the settings', the Wi-Fi page's
   card-inset: 20px  # a choice card's and radio row's words in from the edge
   check-size: 44px  # a checkbox's and a radio's control: the toggle's height
   check-dot: 16px  # a radio's dot on its black disc
@@ -1031,8 +1031,8 @@ When two pull against each other, the earlier wins — between options that both
 
 - **Invert screen turns the whole glass white on black** — the person's setting, under Sound in the settings (2026-11-27). Every
   role keeps its job and takes the other end of the scale: `background` black; `text-primary`, `outline` and `focus-ring`
-  white; a chosen or on surface white with black words. It is one rule at the glass, not a second set of tokens. Every screen,
-  the hardware test and the frame kept while the deck sleeps or is off turn with it, and a change is one full refresh.
+  white; a chosen or on surface white with black words. It is one rule at the glass, not a second set of tokens. Every screen
+  and the frame kept while the deck sleeps or is off turn with it, and a change is one full refresh.
 - **The mascot's fades flip with every pixel** — inverted, the mascot is brightest at its feet and its turned side the lighter one (the
   person, 2026-11-28: "inverted mascot is fine"). After a full refresh the glass drives its black once more, and again once still, as a
   full's black relaxes to grey where a partial's holds (STICKY_EPAPER_WAVEFORMS §3.4).
@@ -1089,8 +1089,7 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   grows: 56 px at 50, 64 at 60, 72 at 70 and 80 at 80, each on the 4 px grid and never under the font's own height.
   Figures sit on the height of their digits: 68 px at 100, 80 at 120 and 108 at 160. Thirty px also comes at 400,
   `typography.scale-30-regular`, and `body` sets it on a 40 px line. Twenty-six px comes at 400 too, `typography.scale-26-regular`,
-  which `caption-regular` takes on its 32 px line. A screen takes a role, never a primitive. Only the
-  hardware test's type scale page shows the primitives themselves (DESIGN → Exceptions).
+  which `caption-regular` takes on its 32 px line. A screen takes a role, never a primitive.
 - **A role is one primitive:**
 
 | Role | Primitive | Size | Use |
@@ -1100,7 +1099,7 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 | `headline` | `scale-40-bold` | 40 px, 12.3 pt | A screen's title |
 | `body` | `scale-30-regular` on a 40 px line | 30 px, 9.2 pt | Everything people read: a transcript, a summary, a note; a row's state and value words, where a page leaves the kit's default |
 | `label` | `scale-30-bold` | 30 px, 9.2 pt | The status bar's title, buttons, hints, tags, a row's title, a choice card's name, the chosen dropdown option, a field's typed text — `body`'s size, in bold |
-| `caption` | `scale-26-semibold` | 26 px, 8 pt | Timestamps, a field's placeholder, a detail row's value one size down, the name on the kit's default detail row (the hardware test's About page and Serial number), the status band's news — the smallest words on the glass, 12 px a character |
+| `caption` | `scale-26-semibold` | 26 px, 8 pt | Timestamps, a field's placeholder, a detail row's value one size down, the name on the kit's default detail row, the status band's news — the smallest words on the glass, 12 px a character |
 | `caption-loose` | `scale-26-semibold` on a 40 px line | 26 px, 8 pt | A text view's lines: `caption` on a line 1.5 em apart, easy to follow back |
 | `title` | `scale-30-semibold` | 30 px, 9.2 pt | The agent deck's screens' names and headings — "Needs you", "Usage 42%", an agent's name, "Settings" — and a small chip's words: `label`'s size one weight lighter, so a heading reads between `body` and `label` |
 | `caption-strong` | `scale-26-bold` | 26 px, 8 pt | A Wi-Fi network's name over its facts; a choice card's name and a detail row's label one size down, where a screen sets its words one size under `label` (Components → The kit → Words one size down); `caption`'s size, bold |
@@ -1129,8 +1128,7 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 
 - **The status bar** — `spacing.status-bar` along the top edge: the screen's title, on white over a hairline; the
   device's own state has no place on the glass yet (Open items).
-- **The agent deck's screens draw no status bar.** The startup screen, the carousel (the overview and an agent's page), standby, the needs-you list, a request, a question, a request closed elsewhere, the settings and the Wi-Fi page stand on the glass with the deck's own regions. They are the clock top-right, a heading in `title` where the page has one, the facts, and the foot's page dots, icons or answers. The person's decision, 2026-11-25: no title bar the deck lacks. The hardware test, a
-  bench tool, keeps its status bar and footer. Everything else on a screen follows the regions below.
+- **The agent deck's screens draw no status bar.** The startup screen, the carousel (the overview and an agent's page), standby, the needs-you list, a request, a question, a request closed elsewhere, the settings and the Wi-Fi page stand on the glass with the deck's own regions. They are the clock top-right, a heading in `title` where the page has one, the facts, and the foot's page dots, icons or answers. The person's decision, 2026-11-25: no title bar the deck lacks. Everything else on a screen follows the regions below.
 - **The status band** — optional. A screen that can get news reserves `spacing.list-row-height` between its title bar and its
   content, and leaves it white until news comes, so nothing moves when it does. Its words stand between the title bar's
   rule above and a `spacing.stroke.hairline` rule below that shows only with news, no box and no fill. A screen that
@@ -1157,7 +1155,7 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 - **On the deck's screens the title, words that take no ring and every card's box stand on the content's edges, `spacing.edge`, 24 and
   456, and a ring is drawn round a box, never round bare words.** A row whose ring goes round it whole is a card on the light dither,
   `rounded.lg`, as the question's answers are, its words `spacing.md` inside and its ring in the margin. The deck's cards are the
-  settings' Time zone, network and Hardware test, the Wi-Fi page's network and its page of facts, the networks to pick and the needs-you rows. Words whose
+  settings' Time zone and network, the Wi-Fi page's network and its page of facts, the networks to pick and the needs-you rows. Words whose
   ring goes round their control alone stand on the edge with the title: the toggle rows' names, the name over the slider, and a reading
   such as Battery. The scroll indicator's lane in the right margin stays clear (the person, 2026-11-26: "title and cards should all
   align at the edges. left and right padding would allow for focus ring").
@@ -1173,13 +1171,9 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
   page; a swipe up or down turns one page, as the buttons do. A pixel scroll would refresh the glass on every step.
 - **A swipe up or down begun anywhere on a paged screen turns it** — on its heading, its empty room or a control, not only
   on the rows, on every screen that pages up and down: the agent deck's Wi-Fi page, settings, request, question and
-  needs-you list, and the hardware test's home, Buttons and buzzer and About (the person, 2026-11-26: "make sure it's fix on
+  needs-you list (the person, 2026-11-26: "make sure it's fix on
   all pages"). A swipe that begins on a control presses nothing, and past either end `sound.at-end` answers it. The page
-  under the finger never moves. A view on the kit page — its list view, text view or pager — keeps a swipe begun on it.
-- **The hardware test's kit page turns by whole-section pages** — each page holds the sections that fit whole and is cut
-  after the last, so the next never shows in what is left. A section taller than a page splits at its groups' names, then
-  block by block, the heading always on the page of what follows it. A page with nothing to press is a stop with the ring
-  round its blocks (the person, 2026-11-26).
+  under the finger never moves. A view — a list view, text view or pager — keeps a swipe begun on it.
 - **A page shows only its own rows** — a row that grew with its words takes the room of more than one, and the next page's
   first row never shows in what is left. A list's band is cut to the page's last row and the focus ring's reach under it.
 - **Focus wraps across pages** — DOWN on the last row of the last page goes to the first row of the first page, a page
@@ -1283,7 +1277,7 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 
 - **Every motion token is a step** — `steps(1, start)`, no duration: a change is the next frame. No slide, fade, scale,
   spinner, blinking cursor or smooth marquee; e-paper cannot show them, and trying costs refreshes.
-- **Claude's mascot is the one thing that plays frames**, on the agent deck's screens and the hardware test's mascot page, at
+- **Claude's mascot is the one thing that plays frames**, on the agent deck's screens, at
   the glass's pace (Exceptions → Claude's mascot on the deck's screens); nothing else on a screen animates but one other thing, which only steps. That is a one-line field too long for its room, on the agent deck's screens, and it moves
   `spacing.marquee-step` every `motion.marquee-step` after resting `motion.marquee-rest` (Exceptions → Stepped lines on the
   deck's screens). The mascot on the deck's pages also steps a pixel at most with the dither's phase while it moves, an OLED's
@@ -1408,8 +1402,8 @@ At 235 ppi a pixel is 0.108 mm and a point is 3.26 px.
 **The kit is the product's one set of controls.** Every control a screen shows is built by `components/widgets`.
 `components/ui` holds the theme and the regions — the status bar, labels and dividers — and never a control. A control
 a second screen needs moves into the kit in the same change, and every caller takes it from there. Nothing builds a
-second version of a kit control. Every control the kit offers has its specimen on the kit page, or on the screen it
-serves, reached and used by the keys and by touch.
+second version of a kit control. Every control the kit offers is reached and used by the keys and by touch on the screen it
+serves; a control no screen serves yet has its host test.
 
 - **Status bar, status band, footer** — the regions; the status band only where a screen gets news (DESIGN → Layout → Regions). The
   status bar's title is `label`; the band's news is `caption`.
@@ -1424,7 +1418,7 @@ serves, reached and used by the keys and by touch.
   button (words alone, `button-ghost`), which reads as a link. **A screen holds two boxed buttons at most** (the person,
   2026-11-27: "there should never be 3 buttons on screen"). A third option is the ghost button, a link with no box, or a
   small chip (`chip-small`) in the content's body under the words it acts on. It is never a third boxed button beside the
-  two or over them. A compact button is any of them as wide as its words. The standard one is `spacing.button-width` wide, `rounded.lg`, with a `spacing.stroke.default` edge reserved on every variant so none changes size. Its padding is `spacing.md` either side, inside the edge, in any button of a set width. In a compact one it is `spacing.lg`. Back in words, alone at a footer's left — the settings', the hardware test's — is the outline
+  two or over them. A compact button is any of them as wide as its words. The standard one is `spacing.button-width` wide, `rounded.lg`, with a `spacing.stroke.default` edge reserved on every variant so none changes size. Its padding is `spacing.md` either side, inside the edge, in any button of a set width. In a compact one it is `spacing.lg`. Back in words, alone at a footer's left — the settings' — is the outline
   button `spacing.button-back` wide. The words are centred and are never clipped. A half button's ten characters (180 px) are
   wider than the 170 px its padding leaves, so they sit over the padding, 11 px from the edge. A footer third's six
   (108 px) sit over 95 px, 9 or 10 px from it. A destructive action is the action button: its words and its dialog carry the danger, never a colour. A button may have a glyph before its words. The glyph is `spacing.icon` of art, its ink then `spacing.md` of white from the first letter, and the glyph and the words are centred as one group in the words' colour. A half button holds 7
@@ -1456,7 +1450,7 @@ serves, reached and used by the keys and by touch.
 - **Value row, detail row, section heading** — a setting's name left and its value right in `text-secondary`. Its words stand
   `spacing.md` in from the row's outer edge, and a value row reserves its `spacing.stroke.default` edge inside that. A value
   that does not fit ends in LVGL's dots (three full stops, the one place they stand; Voice & Content) when its full words are
-  one press away. A value row's value is in `body`. A fact's name in `caption` over its value is never focused. The kit's default stays on the hardware test's About page and Serial number: the name in `caption` over the value in `label`. Both wrap to 33
+  one press away. A value row's value is in `body`. A fact's name in `caption` over its value is never focused. The kit's default, which no deck screen uses, is the name in `caption` over the value in `label`. Both wrap to 33
   and 22 characters a line and are never cut, since nothing is one press away.
   A section heading is a group's name in `caption` above its group. `spacing.section` of room stands over it, which sets it off
   from the content before. The first heading on a page keeps `spacing.lg` under the page's top padding. A group's name under a
@@ -1480,7 +1474,7 @@ serves, reached and used by the keys and by touch.
   `spacing.chip-small`, 36 px drawn: the light dither, black words in `title`, `rounded.lg`, `spacing.md` either side, with
   its hit area padded to `spacing.target` like any control drawn smaller. It is a reading — the deck's "2 working", an agent's state — and a focus stop only where its screen makes it one, as the home view's "1 needs you", which opens the oldest request. A reading has no ring, takes no press and is no stop. It has no chosen edge.
 - **Sticky** — one follow-up as a card: its tag and its words in `display` or `body`.
-- **Carousel** — the hardware test's kit demo, one card at a time; the app has no onboarding (the person, 2026-11-27). Its footer is
+- **Carousel** — the kit's, on no deck screen yet, one card at a time; the app has no onboarding (the person, 2026-11-27). Its footer is
   the one place a screen holds three boxed buttons, against the two-button rule (Button), and the footer thirds' sizes there are its
   slots'. The card is white in a `spacing.stroke.default` outline, `rounded.lg`, filling
   the content's height, `spacing.card-inset` in. Its title is `display` and its words `body`, `spacing.pair-lg` under it. Its page
@@ -1614,7 +1608,7 @@ serves, reached and used by the keys and by touch.
 
   It is hidden when everything fits. It is centred on the glass's height, the
   same on every page, for a view that fills the content (Home's list). For one inside a page that
-  holds more things (the kit page's), it is centred on the view itself, where the glass's middle is not the view's.
+  holds more things (the settings' rows), it is centred on the view itself, where the glass's middle is not the view's.
 - **Range slider** — a light-dither track `spacing.slider-height` high with a black fill inset `spacing.xs`, a white
   knob bar at the fill's end and the value in `caption` beside the knob, right-aligned in the fill. The value is white on
   the fill and black on the track when the fill is too short ("60%", "Off" at the bottom). Its name is in `caption` above it. OK
@@ -1815,42 +1809,15 @@ support, Not applicable, with a reason on every row. A closed device is rated by
 
 A value off these tokens is argued here — what, where and why — before a screen uses it.
 
-### The hardware-test demo
+### The bench console
 
-`components/hw_test` — a bench tool for V1.0 and V2.0 boards, not a Agent Jam Sticky screen.
+`components/bench_console` — a bench tool for V1.0 and V2.0 boards, a serial console with no screen of its own.
 
-- **What:**
-  - Its fixtures' sizes: the grey bands, the touch marks and dot, the microphone bar and its scale, the benchmark's track
-    and its step, the footer's Back.
-  - A test's absolute grey levels: the words on each grey band.
-  - Its timers and lengths: the stats shown after a refresh, the benchmark's frames, a second of recording, leaving a
-    screen, the page walk's 3 s on each page, the RTC's 60 s before it turns the board on.
-  - The buzzer's sounds beyond the ten: the Buttons screen's one-second tone, at Seeed's 4 kHz, the console's
-    `sound band`, held pitches across the band, and its `sound ab`, the agent deck's sounds two ways on the buzzer.
-  - The refresh benchmark's bar, which animates as fast as the glass allows.
-  - The page walk, which changes screen by itself from the console.
-  - The type scale page, which draws every primitive rather than a role.
-  - The UI kit page, which shows every widget of the kit live, a page of whole sections at a time (Layout → Paging).
-  - The type scale page scrolls by pixel (no animation, momentum or overscroll), and makes each sample a focus stop so UP
-    and DOWN reach it, each coming into view at once (the theme's `ui::ShowWhenFocused`).
-  - The mascot page plays Claude's mascot's moves as a flipbook at the glass's pace, about two frames a second on
-    either board. The stage band is 360 px high (15 mascot cells of 24 px), the mascot is centred and free to go off the
-    glass's edge, and each move runs for the deck's stage's length. Its loop rests 1.5 s between passes until Stop, with
-    the mascot's moments sounding with its frames (Motion → Sound).
-- **Why:** each measures the glass, the touch, the buzzer or a sensor, so it is a fixture sized to the test, not to reading.
-  - The benchmark exists to drive the glass as fast as it goes.
-  - The page walk changes screen many times over for a ghosting run.
-  - The type scale page shows the whole scale for choosing the roles.
-  - The kit page shows every widget and its states beside one another for the person to judge on the glass, each more
-    than one page holds.
-  - The mascot page lets the person judge every move, its sounds and the ghosting a loop leaves before a screen of the
-    product shows one.
-
-  So Nothing animates, Nothing leaves on a timer, Nothing updates on its own faster than every 5 s, A screen takes a role,
-  Content turns by page and Ten words cannot hold there.
-- **Where it stops:** a size that matches a token uses the token; text, colours by role, focus and hit areas follow
-  this file; nothing outside `components/hw_test` uses the exception. The mascot's moves are the widget's (`components/widgets/src/mascot.cpp`), and only this page plays them, until the agent deck's screens do under their own exception (Claude's mascot on the deck's screens, below). The type scale page's sample frames and the Touch
-  screen's tap layer are the only controls built outside the kit.
+- **What:** the buzzer's sounds beyond the ten: the console's `sound band`, held pitches across the band, and its
+  `sound ab`, the agent deck's sounds two ways on the buzzer.
+- **Why:** each measures the buzzer, so it is a fixture sized to the test, not to a person's hearing. So Ten words cannot
+  hold there.
+- **Where it stops:** no screen takes the exception; nothing outside `components/bench_console` uses it.
 - **Not this exception:** a `touch-exception` marker in `components/widgets` is the touch check being told that a line
   keeps a rule of this file by a way the check cannot see. The ways are no momentum and a claimed band, which is how a
   swipe turns one page and nothing scrolls by pixel (Layout → Paging), and no pressed state of its own (Motion → Press).
@@ -1883,7 +1850,7 @@ The deck's lone glyph on a button, and the toggle with a glyph for each state.
     sound toggle beside it. Neither has a word beside it, and neither is ever a destructive action. The settings' cog and the
     Wi-Fi fan are the deck's own, and the shape is the name, as the speaker is; the page each opens carries its name as its
     title;
-  - Power, BYTE-90's power glyph: it turns the agent deck off from its home foot, last at the right edge after Settings, in the tonal variant as they are, named "Turn off" for the footer's hint. It is a focus stop in the foot's walk and stands on standby's foot too, which is the same foot. It turns the device off at once, with no confirmation (the person's decision, 2026-11-26). No dialog stands between the press and the frame the glass keeps, `Off` over the mascot at rest. Turning off loses nothing the deck holds, since it keeps no work of its own unsaved, and holding OK turns the device on. The hardware test's Battery and power screen turns the board off too, with its own button, so this glyph is not the only way to it. It stops at the deck's home foot.
+  - Power, BYTE-90's power glyph: it turns the agent deck off from its home foot, last at the right edge after Settings, in the tonal variant as they are, named "Turn off" for the footer's hint. It is a focus stop in the foot's walk and stands on standby's foot too, which is the same foot. It turns the device off at once, with no confirmation (the person's decision, 2026-11-26). No dialog stands between the press and the frame the glass keeps, `Off` over the mascot at rest. Turning off loses nothing the deck holds, since it keeps no work of its own unsaved, and holding OK turns the device on. It stops at the deck's home foot.
 
   An icon button inside a field is the one drawn smaller than its hit area, against "drawn and hit alike": a 64 px button
   and its 8 px ring cannot sit inside a 64 px field with white between them and the outline. It is drawn `spacing.xl`
@@ -1924,14 +1891,14 @@ The mascot loops its state's move on the agent deck's screens, over everything.
   Don'ts' "don't animate anything".
 - **Why:** the person's decisions, 2026-11-25, over a move that plays once and holds and over a still pose: "Loop like the deck", and "the mascot needs to also be above all UI". On the list, 2026-11-26, "you are missing the animations idle animations on the
   mascots in the agent list", the deck's own cycle, its numbers unchanged. The deck's mascot is its face, and what it is doing is how the deck tells a state at a glance — working, waiting, done — which a still pose does not. It is over the other elements because a move that goes behind a chip or a line of words is clipped in its middle and reads as a fault.
-- **Where it stops:** the widget's own moves (`components/widgets/src/mascot.cpp`), the same flipbook the hardware test's mascot
-  page plays, on the pages named above, one mascot to a page. The needs-you list's avatars are the one place a page holds several. A walk or a skip stays on the glass, turning at a wall half a cell inside its edge (STICKY_AGENT_DECK §6). The avatars' cycle plays only the idle's lean and look-around, never a walk or a skip out of the avatar's place, and in front of nothing: an avatar leans within its row's room and over no word. No other element of a screen animates. The mascot carries no fact the page does not say in words (Colors → The mascot's greys), so a frame that is late or dropped loses nothing. Its moments
+- **Where it stops:** the widget's own moves (`components/widgets/src/mascot.cpp`), the same flipbook, on the pages named above, one mascot to a page. The needs-you list's avatars are the one place a page holds several. A walk or a skip stays on the glass, turning at a wall half a cell inside its edge (STICKY_AGENT_DECK §6). The avatars' cycle plays only the idle's lean and look-around, never a walk or a skip out of the avatar's place, and in front of nothing: an avatar leans within its row's room and over no word. No other element of a screen animates. The mascot carries no fact the page does not say in words (Colors → The mascot's greys), so a frame that is late or dropped loses nothing. Its moments
   sound with its frames as Motion → Sound sets. A covered screen's loop waits (Motion → Waits and things that update on their own). Every frame is a partial refresh that counts toward the twenty. A list's avatars are heard as the home view's mascot is, by their moments, and a blink two of them share is heard once. A list covered by a request stops its cycle, and one entered begins it again from 3 s.
   A loop runs for as long as its screen is up and rests when the device sleeps, and so does the needs-you list's cycle (the person,
-  2026-11-26: "it will rest during when the device sleeps"). While its move plays, the mascot of a deck page (home, an agent's page, standby, a closed request's spin — not the list's avatars
-  or the hardware test's mascot page) drifts a pixel at most with
-  the dither's phase, which each full refresh steps (Colors → The four levels), so its poses' edges fall on a band of
-  pixels — an OLED's pixel shift (the person, 2026-11-27: "a similar mechanic in oled where we shift pixels to prevent burn in").
+  2026-11-26: "it will rest during when the device sleeps"). While its move plays, the mascot of a deck page (home, an
+  agent's page, standby, a closed request's spin — not the list's avatars) drifts a pixel at most with the dither's
+  phase. Each full refresh steps that phase (Colors → The four levels), so its poses' edges fall on a band of pixels —
+  an OLED's pixel shift (the person, 2026-11-27: "a similar mechanic in oled where we shift pixels to prevent burn
+  in").
 
 ### Stepped lines on the deck's screens
 
@@ -1954,7 +1921,7 @@ A one-line field too long for its room rests, then moves along its words in step
 - **Where it stops:**
   - **One-line fields only**, never body text, which wraps, and never a button's label, a heading that fits or a field whose full
     words are one press away (a value row's value). A list row and a network row end in dots unless a screen asks for the stepped
-    line, as the deck's screens do and the hardware test's rows do not.
+    line, as the deck's screens do and the kit's rows by default do not.
   - **Every line stands at its start after its passes**, in whole words, a line in a control and a reading alike, so no stepped line moves for ever. A line in a control (the line of a row or a button, an ancestor in the focus group) begins again, resting first, when its text is set, or the control is focused or pressed again. A reading, in no control, begins again when its words change or its page is turned to or shown again: a screen entered, a carousel page turned, a page built again with new words under its key. A page built again with the same words leaves it standing in whole words. Its full words are one turn of the page, or one focus on its control, away, since the line steps again then. A covered screen's reading is shown again when it is uncovered. Nothing else moves a line.
   - **The same words set again do nothing**: a pass under way goes on, or a line standing stays standing; new words start from their start.
   - **A covered screen's lines stand still**, as everything that updates itself does, and a line on a screen no longer on top
@@ -2055,7 +2022,7 @@ The chosen option of a select sheet is marked by the check, without its word.
   conformance table rates it Does not support. Add the setting once a Settings screen exists.
 - **Welcome and Help** — the key conventions are taught nowhere yet: the Welcome carousel and the Help screen are not built,
   so 3.2.6 and 3.3.2 are rated Partially supports. No component or screen restates them meanwhile (Accessibility). The
-  hardware test's Buttons and buzzer screen names the keys because they are what it tests, and the leaving screens name the
+  leaving screens name the
   keys that wake the board, a hint the glass cannot show otherwise.
 - **The frame left on the glass while the device sleeps** — the stickies, the lock screen or a blank glass — decided
   with the designs. The agent deck's frame while it is off, the chip `Off`, the mascot at rest and `Hold OK to turn on.`, is built as

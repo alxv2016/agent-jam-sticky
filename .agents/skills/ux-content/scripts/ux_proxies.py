@@ -22,7 +22,7 @@ Measures, by dimension (the keys of .agents/evals/weights.json):
   human      the share with U2, U3, U4, U7, U12 or U14 ("please", "!", "oops", title case, "the user", capitals) — none
   next-step  the share with U6 ("Error" as a title) — none
 The rules are ux_lint.py's (UX_CONTENT §n there); the strings are those its reader finds with the project's calls, and for
-the room also the hardware test's HalfButton and the config fields `title`, `action` and `cancel`. Writes
+the room also a `HalfButton` call where a project has one, and the config fields `title`, `action` and `cancel`. Writes
 .cache/harness/proxies/ux-content-writer.json — {"judge", "at", "scope": "change" | "product" | "files", "metrics":
 [{"dimension", "name", "value", "range": [lo, hi], "ok", "where", "base"?, "offenders"?, "base_offenders"?}]} — and
 prints a summary. In the change's scope each metric names its `offenders`, "file: string", beside HEAD's in the same
@@ -248,7 +248,7 @@ def self_test() -> int:
     ui::NewLabel(s, Type::kBody, "Please wait!");
 }
 '''
-    path = "components/hw_test/selftest.cpp"
+    path = "components/agent_deck/selftest.cpp"
     lx = ux_lint.Lexer(path)
     code, tokens = lx.lex(src)
     found = {raw: enclosing(code, tokens, pos)[:2] for pos, raw in ux_lint.literals(path, src, ux_lint.DEFAULT_CALLS + (

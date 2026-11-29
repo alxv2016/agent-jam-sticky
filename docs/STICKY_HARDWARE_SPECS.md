@@ -57,6 +57,9 @@ Firmware facts and Pins tables by their rows, wherever they sit.
 - **Every GPIO is taken** — GPIO0–21 and GPIO38–48 carry the board's signals (§3), and the ESP32-S3R8's QSPI flash
   takes GPIO26–32 and its octal PSRAM GPIO33–37 `[SCH]` `[DS]`. A new signal needs a pin given up or an I/O expander
   `[D]`.
+- **What started the board is logged once at boot** — `bench_console: started by: <cause>`, decided from the chip's
+  reset reason and, on a power-on, the RTC's flag and USB: `RTC timer`, `USB`, `OK button`, `deep-sleep wake` or
+  `restart`. Plugging USB in later never changes it; `tests/bench/boot_check.py` prints it `[FW]`.
 - **Strapping pins carry live signals: GPIO0 (sensor I2C SCL), GPIO3 (touch I2C SDA), GPIO45 (`PWR_HOLD`) and GPIO46
   (`PWR_LOCK`)** — GPIO0 low at reset enters download mode with GPIO46 low, GPIO45 sets the VDD_SPI voltage (low for
   the 3.3 V flash) and GPIO3 the JTAG source; add no pull to these pins and drive none before boot completes `[DS]`.
@@ -280,8 +283,8 @@ else.**
   deck's time zone (STICKY_AGENT_DECK §11). Seeed's `pcf8563_set_time`, kept as shipped, writes the seven time registers
   from 0x02 in one I2C transaction, so the clock never holds half a time. `SetLocalTime` starts the clock on the minute,
   seconds 0. The write clears the oscillator-stop flag (VL, bit 7 of the seconds register), which `pcf8563_get_time`
-  reads as "clock integrity lost" and refuses to return a time for. So a clock never set reads nothing, and the hardware
-  test's Clock screen starts such a set from Thursday 2026-01-01 `[SRC]`. The year is two BCD digits with the century
+  reads as "clock integrity lost" and refuses to return a time for. So a clock never set reads nothing until the bench
+  console's `time` word or the network sets it `[SRC]`. The year is two BCD digits with the century
   bit: 1900 to 2099 `[SRC]`. Whether the set sticks across a power-off is the person's to see on the board `[?]`.
 - **The buzzer plays notes, not just a tone** — `devices::Play` takes a sound in the agent deck's chiptune format
   (`sound_rules.h`): each note's pitch is the LEDC timer's frequency (`ledc_set_freq`, 100 Hz to 10 kHz, which the
@@ -438,7 +441,7 @@ flowchart LR
 
 - **`PWR_EN` drives the buck-boost's enable** — the power button (K3, through D1), the latch (Q7) and `RTC_INTn` pull
   the power-on node, Q2's gate, low, and Q2 then raises `PWR_EN` through D5. USB reaches `PWR_EN` through D2 alone
-  `[SCH]`. The RTC path powers the board on: the hardware test's Off, 60 s started a V2.0 board on battery by
+  `[SCH]`. The RTC path powers the board on: a power-off with the RTC's 60 s wake started a V2.0 board on battery by
   itself `[MEAS]`.
 - **U3 is a D flip-flop: `PWR_HOLD` (GPIO45) is its D input and `PWR_LOCK` (GPIO46) its clock** — it samples
   `PWR_HOLD` on a rising edge of `PWR_LOCK`, so a 0 → 1 → 0 pulse of about 50 µs commits a level. Its Q drives Q7's
@@ -478,9 +481,9 @@ flowchart LR
   the RTC's alarm and timer interrupts are cleared and disabled before the latch is released, and again at every
   start, after the firmware reads whether the RTC started the board (`devices::ClearRtcWake`, `RtcStartedBoard`)
   `[SCH]` `[FW]`.
-- **The RTC's countdown can power the board on from off** — `devices::SetRtcWake(seconds)` counts at 1 Hz, up to
-  255 s, then holds `RTC_INTn` low until cleared. The hardware test's "Off, 60 s" sets it before a power-off
-  `[DS]` `[FW]`, and it powers a V2.0 board on from off (§5.2) `[MEAS]`.
+- **The RTC's countdown can power the board on from off** — the PCF8563's timer counts at 1 Hz, up to 255 s, then
+  holds `RTC_INTn` low until cleared `[DS]`, and that powers a V2.0 board on from off (§5.2) `[MEAS]`. The firmware
+  sets no countdown; it only clears one.
 
 ### 5.4 Charger and power sensing
 
@@ -548,8 +551,8 @@ wakes the panel from its own sleep.**
   the panel up again `[FW]`. On a V1.0 and a V2.0 board the glass keeps its image through deep sleep and the board
   wakes `[MEAS]`.
 - **Silence the buzzer before leaving, and let its task step once** — LEDC drives `BUZZER_PWM` through the GPIO
-  matrix, so setting the pin low does not stop a sound still playing (one runs up to 600 ms), and the hold would keep
-  whichever level it caught. The hardware test's leaving path calls `devices::Silence()` as it starts and again before
+  matrix, so setting the pin low does not stop a sound still playing; one runs up to 600 ms. The hold would keep
+  whichever level it caught. `power_leave`'s path calls `devices::Silence()` as it starts and again before
   sleep or power-off, then waits 10 ms `[FW]`.
 - **Put the panel to sleep only after its refresh finishes, and give it a full refresh on wake** `[FW]`; the image
   stays on the glass with the panel unpowered `[DOC]`.

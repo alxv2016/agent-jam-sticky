@@ -134,13 +134,10 @@ bool ProbeGauge()
 constexpr uint8_t kRtcControl2 = 0x01;
 constexpr uint8_t kRtcTimerFlag = 0x04;    // TF
 constexpr uint8_t kRtcAlarmFlag = 0x08;    // AF
-constexpr uint8_t kRtcTimerIrq = 0x01;     // TIE; TI_TP left 0, so RTC_INTn stays low while TF is set
 constexpr uint8_t kRtcAlarmMinute = 0x09;  // to 0x0C: minute, hour, day, weekday
 constexpr uint8_t kRtcAlarmOff = 0x80;     // AE
 constexpr uint8_t kRtcTimerControl = 0x0E;
-constexpr uint8_t kRtcTimerOn1Hz = 0x82;   // TE, TD = 0b10
 constexpr uint8_t kRtcTimerIdle = 0x03;    // TE off, TD = 0b11, 1/60 Hz: the datasheet's low-current setting
-constexpr uint8_t kRtcTimerCount = 0x0F;
 bool s_rtc_started_board = false;
 
 bool ProbeRtc()
@@ -161,7 +158,7 @@ bool ProbeRtc()
 //
 // One task owns the LEDC channel — ESP-IDF's ledc_set_duty and ledc_update_duty are not thread-safe — and plays one sound
 // at a time from sound_rules.h's FrameAt: woken at once by a request, then every kStepMs while a sound plays, asleep
-// while none does. A request replaces the one before it under a spinlock and notifies the task, so Play, Tick and Tone
+// while none does. A request replaces the one before it under a spinlock and notifies the task, so Play and Tick
 // return at once from any task, and a new sound cuts the one playing: a tick never waits behind a melody. Each wake
 // reads the time since the sound began, so a late wake never stretches a sound (STICKY_HARDWARE_SPECS §4.2).
 
@@ -172,8 +169,6 @@ constexpr uint32_t kSoundTaskStack = 2560;
 
 struct SoundRequest {
     sound::Sound sound = {};
-    sound::Note tone = {};  // Tone's one note, kept by value: the caller's stack is gone by the time it plays
-    bool is_tone = false;
 };
 
 // The music: its own slot beside the request's, so a sound asked for in the same moment never replaces it.
@@ -221,7 +216,6 @@ void SetBuzzer(uint32_t hz, uint32_t duty, uint32_t *hz_now, uint32_t *duty_now)
 void SoundTask(void *)
 {
     uint32_t seen = 0;
-    sound::Note tone = {};
     sound::Sound playing = {};
     int64_t started_us = 0;
     uint32_t hz_now = bc::kBuzzerHz;
@@ -237,12 +231,7 @@ void SoundTask(void *)
         if (requests != seen) {
             seen = requests;
             playing = {};
-            if (request.is_tone) {
-                tone = request.tone;
-                playing = {&tone, 1};
-            } else {
-                playing = request.sound;
-            }
+            playing = request.sound;
             started_us = esp_timer_get_time();
         }
         const int64_t now_us = esp_timer_get_time();
@@ -281,7 +270,7 @@ void Ask(const SoundRequest &request)
         return;
     }
     taskENTER_CRITICAL(&s_sound_lock);
-    s_sound_request = s_muted.load() && !request.is_tone ? SoundRequest{} : request;  // muted: a silence, which cuts
+    s_sound_request = s_muted.load() ? SoundRequest{} : request;  // muted: a silence, which cuts
     ++s_sound_requests;
     taskEXIT_CRITICAL(&s_sound_lock);
     xTaskNotifyGive(s_sound_task);
@@ -546,15 +535,6 @@ esp_err_t ClearRtcWake()
     return WriteReg(s_rtc, kRtcControl2, 0x00);  // flags cleared, interrupts disabled
 }
 
-esp_err_t SetRtcWake(uint8_t seconds)
-{
-    ESP_RETURN_ON_FALSE(seconds > 0, ESP_ERR_INVALID_ARG, kTag, "a wake needs a count");
-    ESP_RETURN_ON_ERROR(ClearRtcWake(), kTag, "RTC clear");
-    ESP_RETURN_ON_ERROR(WriteReg(s_rtc, kRtcTimerCount, seconds), kTag, "RTC count");
-    ESP_RETURN_ON_ERROR(WriteReg(s_rtc, kRtcControl2, kRtcTimerIrq), kTag, "RTC timer interrupt");
-    return WriteReg(s_rtc, kRtcTimerControl, kRtcTimerOn1Hz);
-}
-
 // Until when a leading word sounds (esp_timer_get_time's clock), under s_sound_lock as the music's start is: the frames' moments
 // are dropped till then (sounds.h Leads). Any other sound cuts the word, and mute silences it, so both end the lead.
 namespace {
@@ -608,16 +588,6 @@ void Silence()
 {
     SetLead(0);
     Ask(SoundRequest{});
-}
-
-void Tone(uint32_t ms)
-{
-    SoundRequest request;
-    request.tone = {sound::Wave::kPulse50, static_cast<uint16_t>(bc::kBuzzerHz), 0,
-                    static_cast<uint16_t>(std::min<uint32_t>(ms, UINT16_MAX)), 255};
-    request.is_tone = true;
-    SetLead(0);
-    Ask(request);
 }
 
 void Play(sound::Word word)

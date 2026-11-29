@@ -4885,7 +4885,7 @@ void begin(Motion *motion, const MascotPlay &play)
     lv_anim_set_values(&a, 0, static_cast<int32_t>(period(move)));
     lv_anim_set_duration(&a, period(move));
     lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
-    lv_anim_start(&a);  // a11y-exception: the mascot moves only where a page plays it — the hardware test's demo page, the person's ask — each move ending on rest; Agent Jam Sticky has no reduced-motion setting yet, and its branch, the move's end pose alone (MASCOT §6), is STICKY_DESIGN_TOKENS §8's open item
+    lv_anim_start(&a);  // a11y-exception: the mascot moves only where a page plays it — the agent deck's screens, the person's ask — each move ending on rest; Agent Jam Sticky has no reduced-motion setting yet, and its branch, the move's end pose alone (MASCOT §6), is STICKY_DESIGN_TOKENS §8's open item
     tick_cb(motion, 0);
 }
 

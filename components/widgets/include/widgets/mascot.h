@@ -46,9 +46,8 @@ struct Mascot {
 Mascot make_mascot(lv_obj_t *parent, int32_t cell);
 
 // WHERE A PAGE STANDS IT, in portrait glass px: the moves that travel — the finish's route, the skip and its trip —
-// reckon from this centre, so a page puts the root's centre here. The hardware test's mascot page: the stage band under
-// the status bar and its 16 px, 360 px high, the root standing on its bottom edge, centred across the glass — a move may
-// go off it, the finish's flag 10 px past the right edge in its widest frames: the person's choice, 2026-11-24
+// reckon from this centre, so a page puts the root's centre here: centred across the glass, 324 px down — a move may go
+// off it, the finish's flag 10 px past the right edge in its widest frames: the person's choice, 2026-11-24
 // (STICKY_DESIGN_TOKENS §13).
 inline constexpr int32_t kMascotPageCentreX = 240;
 inline constexpr int32_t kMascotPageCentreY = 324;

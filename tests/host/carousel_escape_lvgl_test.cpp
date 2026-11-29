@@ -127,7 +127,7 @@ void Run()
     Check(router::Push(router::MakeScreen(CreateWelcome)) == ESP_OK && router::Depth() == 2, "a carousel over home");
     s_leaves = 0;
     Check(router::Escape() && s_leaves == 1, "at depth 2 holding OK calls the carousel's leave too");
-    Check(router::Depth() == 2, "leaving the screen is its leave's: the hardware test's pops it");
+    Check(router::Depth() == 2, "leaving the screen is its leave's to do: this one keeps it");
     Check(router::Push(router::MakeScreen(CreatePlain)) == ESP_OK, "a screen that attached an escape from OnCreate");
     s_leaves = 0;
     Check(router::Escape() && s_leaves == 1 && router::Depth() == 3, "its escape runs in place of going back");

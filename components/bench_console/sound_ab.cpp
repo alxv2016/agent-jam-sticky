@@ -17,7 +17,7 @@
 #include "freertos/task.h"
 #include "sounds.h"
 
-namespace hw_test {
+namespace bench_console {
 namespace {
 
 namespace dt = design_tokens;
@@ -159,4 +159,4 @@ void SoundAb(const char *arg)
     PlayWay(*named, w);
 }
 
-}  // namespace hw_test
+}  // namespace bench_console

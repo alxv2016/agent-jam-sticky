@@ -48,12 +48,8 @@ void Leave(How how, Frame frame)
     // night (STICKY_HARDWARE_SPECS §5.3); this one is cut here and the last press's tick once more below.
     devices::Silence();
     const bool power_off = how != How::kSleep;
-    // An RTC interrupt left low would power the board straight back on (STICKY_HARDWARE_SPECS §5.3); set it first, so
-    // the glass promises only what is set. On USB the board restarts, and the start clears the countdown.
-    if (how == How::kPowerOffTimed && (board::UsbPresent() || devices::SetRtcWake(kRtcWakeS) != ESP_OK)) {
-        how = How::kPowerOff;
-    }
-    if (how != How::kPowerOffTimed && devices::ClearRtcWake() != ESP_OK) {
+    // An RTC interrupt left low would power the board straight back on (STICKY_HARDWARE_SPECS §5.3).
+    if (devices::ClearRtcWake() != ESP_OK) {
         ESP_LOGE(kTag, "RTC interrupts not cleared: the board may turn on again");
     }
     // The screens above home are let go, the board never comes back to them; the one on view stops its own timers as it is covered.
@@ -73,11 +69,6 @@ void Leave(How how, Frame frame)
     if (power_off) {
         board::PowerOff();  // returns only on battery when the rail did not fall
         ESP_LOGW(kTag, "the rail did not fall: deep sleep instead");
-        // Only the buttons wake deep sleep, so a countdown left running would mislead the next start. A timed frame
-        // already on the glass keeps its "Turns on in 60 s" here: the panel is asleep, and this path needs a fault.
-        if (devices::ClearRtcWake() != ESP_OK) {
-            ESP_LOGE(kTag, "RTC interrupts not cleared before deep sleep");
-        }
     }
     board::EnterDeepSleep(!panel_asleep);
     ESP_LOGW(kTag, "still running after deep sleep");

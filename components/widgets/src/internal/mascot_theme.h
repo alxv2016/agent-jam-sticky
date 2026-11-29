@@ -4,8 +4,8 @@
 // mascot.cpp, which the host tests build without it), and the moves' lengths — the
 // deck's own, the mascot's animation data like its frames, played at the deck's pace and seen at the glass's, about two
 // frames a second on either board (MASCOT §6; STICKY_DESIGN_TOKENS §13). Not a token header: the moves' lengths are no
-// design value of this glass; where the moves play, "Nothing animates" gives way to DESIGN → Exceptions → The
-// hardware-test demo.
+// design value of this glass; where the moves play, "Nothing animates" gives way to DESIGN → Exceptions → Claude's
+// mascot on the deck's screens.
 
 #pragma once
 
@@ -37,8 +37,7 @@ inline constexpr bool kMascotTripsHomeward = false;
 inline constexpr int32_t kScreenWidth = dt::kSpacingContent + 2 * dt::kSpacingEdge;  // 480
 inline constexpr int32_t kScreenHeight = 800;
 // Centred across the portrait glass, no column (the person's ask, 2026-11-24), a move free to go off its edge; its
-// height the page's — where the hardware test's mascot page stands it (mascot.h kMascotPage*,
-// STICKY_DESIGN_TOKENS §13).
+// height the one a page stands it at (mascot.h kMascotPage*, STICKY_DESIGN_TOKENS §13).
 inline constexpr int32_t kMascotCentreX = kMascotPageCentreX;
 inline constexpr int32_t kMascotCentreY = kMascotPageCentreY;
 static_assert(kMascotCentreX == kScreenWidth / 2, "centred across the portrait glass; a move may go off it (mascot.h)");

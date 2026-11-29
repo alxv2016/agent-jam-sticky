@@ -430,7 +430,7 @@ feedback moves both the examples and the weights. The generic design: [AGENT_HAR
 
   | Judge | Script | Dimensions it can cap |
   | --- | --- | --- |
-  | `ui-designer`, `ux-designer` | [`screen_audit.py`](skills/ui-designer/scripts/screen_audit.py) — every screen drawn on the host by [`screen_audit_lvgl_test.cpp`](../tests/host/screen_audit_lvgl_test.cpp), one run writing both judges' JSON, after its fixtures — two labels at known gaps, rings cut, let out and doubled, and a disabled button whose reason stands far above it, told only when the button names it (`widgets::LinkDisabledReason`); bare, only the screens whose sources the change touched — each screen mapped to the `hw_test.cpp` function that builds it, a widget's change reaching every screen that calls it, the foundation (`ui`, `lvgl_display`, `router`, the tokens) every screen | `hierarchy`, `spacing`, `consistency`, `balance`, `state`, `medium`; `flow` |
+  | `ui-designer`, `ux-designer` | [`screen_audit.py`](skills/ui-designer/scripts/screen_audit.py) — every screen drawn on the host by [`screen_audit_lvgl_test.cpp`](../tests/host/screen_audit_lvgl_test.cpp), one run writing both judges' JSON, after its fixtures — two labels at known gaps, rings cut, let out and doubled, a disabled button whose reason stands far above it, told only when the button names it (`widgets::LinkDisabledReason`), and an off-scale padding's exemptions — a picture's room excused, words, an off-scale picture, an empty room and a tall foot outside a band not; bare, only the screens whose sources the change touched — each screen mapped to the `components/agent_deck` file(s) that build it (a route's screen also to `agent_deck.cpp`'s `kRoutes`), a changed function reaching another file only through its own header, a widget's change reaching every screen that uses it, the foundation (`ui`, `lvgl_display`, `router`, the tokens) every screen | `hierarchy`, `spacing`, `consistency`, `balance`, `state`, `medium`; `flow` |
   | `code-reviewer` | [`code_proxies.py`](skills/verify-change/scripts/code_proxies.py) — the changed functions against HEAD, `--all` every function | `simplicity`, `fit`, `robustness`, `tests` |
   | `doc-reviewer` | [`doc_proxies.py`](skills/docs-authoring-and-sync/scripts/doc_proxies.py) — the changed sections and lines of the changed docs, `--all` every doc whole | `plain`, `answer-first`, `accuracy`, `concise` |
   | `ux-content-writer` | [`ux_proxies.py`](skills/ux-content/scripts/ux_proxies.py) — the strings on the changed lines of the changed UI files, `--all` every one | `short`, `clear`, `human`, `next-step` |
@@ -499,24 +499,24 @@ Old debt is the audit's trend, never a review's cap.
 | Doc, code, strings | `HEAD`'s files by `git show`, in milliseconds | A sentence, function or string keyed by its words or name: moved or re-wrapped, carried |
 | Compiler warnings | None: an incremental build prints only the files it recompiled, so no saved log stands for the base's | A warning on a line the change did not touch, or on a changed line whose code `HEAD`'s copy holds (a moved line); a build log older than a changed file measures nothing |
 | Growth | The saved baseline, `.cache/harness/proxies/baseline/size.json`, written once when it is missing and never moved since: re-save it from `HEAD`'s build after a commit (`code_proxies.py --save-baseline --build-dir <HEAD's build>`), or the commits since cap the change | — |
-| Screen audit | `HEAD`'s screens drawn once per commit in a git worktree under `.cache/harness/worktrees/`, sharing `managed_components/` and the compiled LVGL (about 15 s); the JSON cached in `.cache/harness/proxies/base/<commit>/`, the worktree removed | Dimension, name, view and the words it quotes, a kit page's number dropped (a page added renumbers the rest); each base metric matched once, the same `where` first |
+| Screen audit | `HEAD`'s screens drawn once per commit in a git worktree under `.cache/harness/worktrees/`, sharing `managed_components/` and the compiled LVGL (about 15 s); the JSON cached in `.cache/harness/proxies/base/<commit>/`, the worktree removed | Dimension, name, view and the words it quotes, a paged screen's page number dropped (a page added renumbers the rest); each base metric matched once, the same `where` first |
 
 - **Open: the growth base does not follow `HEAD`.** A baseline saved on 2026-11-24 charged the cable link with three
   later commits' growth — 98 KB of image and 1376 B of DIRAM against it, 11.9 KB and 368 B against `HEAD` built in a
   worktree — and capped `robustness` until it was re-saved by hand. The fix: build `HEAD` once per commit in the screen
   audit's worktree and measure its size there, as that proxy takes its own base.
 - **On the screen audit, a second violation at a place the base held once is new.** The trade: one moved to another
-  kit page, while the old one goes, is still carried.
+  page of the screen, while the old one goes, is still carried.
 - **A renamed place is carried when the base has an offender of the same metric on the same view left unmatched,
   reading the same with its quoted words masked, as far out or farther.** A label reworded changes the words a place
-  quotes, so its key finds nothing: "Set clock" to "Set" made the Clock screen's unchanged 40 px and 80 px gaps read
+  quotes, so its key finds nothing: "Set clock" to "Set" made a screen's unchanged 40 px and 80 px gaps read
   as new. Masked, the `where` keeps its px and its layout words, so only the words may differ. Such a metric is matched
   one to one, the farthest out first, each to the nearest such base offender, and `review` and `proxies` name the
   base's place beside the carried debt. An old one fixed while a new one appears at another gap caps. So does a
   renamed place farther out than the base's, and a second new place on the view.
 - **Places split across a moved page break are carried when the base's offenders left on the view held each of them,
-  word for word.** A kit page's metric lists its places, `a; b`; kit p13's 28 px and 19 px gaps read as new on p13
-  and p14 once kit p2's reason grew 8 px. Each base place is taken once, so a third copy, or a split page with a
+  word for word.** A paged screen's metric lists its places, `a; b`; one page's 28 px and 19 px gaps read as new on it
+  and the next once an earlier page's reason grew 8 px. Each base place is taken once, so a third copy, or a split page with a
   place the base did not hold, caps.
 
 ---

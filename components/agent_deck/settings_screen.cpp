@@ -106,16 +106,16 @@ private:
         lv_obj_set_pos(body_, dt::kSpacingEdge, kHeadingTop);
         Words(body_, Type::kTitle, "Settings");
         // The rows' band, `spacing.lg` under the heading: it clips the rows to the page on view (BuildPaging), a ring's reach
-        // round them so a ring is never cut; it never scrolls itself.
+        // round them — the editing ring's, the widest — so a ring is never cut; it never scrolls itself.
         lv_obj_update_layout(page_);
         band_ = Bare(page_);
         lv_obj_remove_flag(band_, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_set_pos(band_, dt::kSpacingEdge - dt::kFocusRingReach,
-                       lv_obj_get_y(body_) + lv_obj_get_height(body_) + dt::kSpacingLg - dt::kFocusRingReach);
-        lv_obj_set_width(band_, dt::kSpacingContent + 2 * dt::kFocusRingReach);
+        lv_obj_set_pos(band_, dt::kSpacingEdge - dt::kEditRingReach,
+                       lv_obj_get_y(body_) + lv_obj_get_height(body_) + dt::kSpacingLg - dt::kEditRingReach);
+        lv_obj_set_width(band_, dt::kSpacingContent + 2 * dt::kEditRingReach);
         lv_obj_t *rows = Column(band_, dt::kSpacingContent);
         lv_obj_set_style_pad_row(rows, dt::kSpacingMd, 0);
-        lv_obj_set_pos(rows, dt::kFocusRingReach, dt::kFocusRingReach);
+        lv_obj_set_pos(rows, dt::kEditRingReach, dt::kEditRingReach);
         rows_ = rows;
         return rows;
     }
@@ -172,21 +172,14 @@ private:
 
         BuildSleep(rows);
 
-        // Battery: the percent and the word, a reading on its row — no page, no details; out of the walk.
+        // Battery: the percent and the word, a reading on its row — no page, no details. The rows' last, and the one stop on
+        // page 2 alone, so the buttons' walk turns to that page and shows it; OK on it does nothing (the person, 2026-11-28).
         const widgets::ValueRow battery = widgets::MakeValueRow(rows, "Battery", "");
         FlushWords(battery.root);
         widgets::SetWordsRole(battery.root, Type::kCaption);
-        lv_group_remove_obj(battery.root);
+        stops_.push_back(battery.root);
         battery_ = battery;
         UpdateBattery();
-
-        // Hardware test: the rows' last, the kit's list row, its words caption; it opens the hardware test's own home in the settings' place.
-        hardware_ = nullptr;
-        if (router::FindRoute(flow::kRouteHardware) != nullptr) {
-            hardware_ = widgets::MakeListRow(rows, "Hardware test", nullptr, OnHardware, nullptr, Type::kCaption);
-            CardFace(hardware_);
-            stops_.push_back(hardware_);
-        }
 
         back_ = widgets::MakeButton(page_, "Back", widgets::ButtonVariant::kOutline, dt::kSpacingButtonBack);
         lv_obj_set_pos(back_, dt::kSpacingEdge, kAnswersTop);
@@ -196,20 +189,20 @@ private:
     }
 
     // The rows paged, whole rows a page, as the kit's lists: they run past Back's ring, so page 1 runs from Sound to Auto sleep and
-    // page 2 starts at Wi-Fi and ends at Hardware test, or at Battery without it. The band shows one page and clips the rest, so every row stays in the
+    // page 2 runs from Wi-Fi to Battery. The band shows one page and clips the rest, so every row stays in the
     // walk; the walk turns the page — a stop on the other page focused shows it — and the kit's scroll indicator stands in
     // the right margin of the rows' band (DESIGN → Components → The kit).
     void BuildPaging()
     {
         indicator_ = {};
         lv_obj_update_layout(page_);
-        const int32_t band_top = lv_obj_get_y(band_) + dt::kFocusRingReach;
+        const int32_t band_top = lv_obj_get_y(band_) + dt::kEditRingReach;
         band_h_ = kAnswersTop - dt::kSpacingMd - band_top;
         content_h_ = lv_obj_get_height(rows_);
         paged_ = content_h_ > band_h_;
         if (!paged_) {
             page_index_ = 0;
-            lv_obj_set_height(band_, content_h_ + 2 * dt::kFocusRingReach);
+            lv_obj_set_height(band_, content_h_ + 2 * dt::kEditRingReach);
             return;
         }
         indicator_host_ = Bare(page_);
@@ -232,16 +225,16 @@ private:
         }
         page_index_ = page;
         const int32_t top = page == 0 ? 0 : lv_obj_get_y(wifi_row_);
-        lv_obj_t *last = page == 0 ? sleep_ : hardware_ != nullptr ? hardware_ : battery_.root;
+        lv_obj_t *last = page == 0 ? sleep_ : battery_.root;
         const int32_t bottom = lv_obj_get_y(last) + lv_obj_get_height(last);
-        lv_obj_set_y(rows_, dt::kFocusRingReach - top);
-        lv_obj_set_height(band_, bottom - top + 2 * dt::kFocusRingReach);
+        lv_obj_set_y(rows_, dt::kEditRingReach - top);
+        lv_obj_set_height(band_, bottom - top + 2 * dt::kEditRingReach);
         widgets::UpdateScrollIndicator(indicator_, page, 2, band_h_, content_h_);
     }
 
     // A swipe up shows the second page, down the first; past either end nothing turns and `sound.at-end` says so, as a list's swipe
     // does. A ring on a stop the new page hides moves to the page's first stop: Wi-Fi's toggle on the second, Sound's on the first.
-    // Sound and Invert screen stand only on the first.
+    // Sound and Invert screen stand only on the first, Battery only on the second.
     static void OnSwipe(int32_t dir, void *user)
     {
         Settings *self = static_cast<Settings *>(user);
@@ -253,13 +246,13 @@ private:
         self->ShowPage(next);
         lv_obj_t *focused = lv_group_get_focused(self->group_);
         const bool hidden = next == 1 ? focused == self->sound_ || focused == self->invert_
-                                      : focused != nullptr && focused == self->hardware_;
+                                      : focused != nullptr && focused == self->battery_.root;
         if (hidden) {
             lv_group_focus_obj(next == 1 ? self->wifi_ : self->sound_);
         }
     }
 
-    // Which page a stop stands on: Sound and Invert screen only on the first, Hardware test only on the second; the rest on both.
+    // Which page a stop stands on: Sound and Invert screen only on the first, Battery only on the second; the rest on both.
     static void OnStopFocused(lv_event_t *e)
     {
         Settings *self = static_cast<Settings *>(lv_event_get_user_data(e));
@@ -267,7 +260,7 @@ private:
             return;  // LVGL refocusing as the old rows go: the page shown is the one kept
         }
         const lv_obj_t *stop = lv_event_get_target_obj(e);
-        if (stop == self->hardware_ && self->page_index_ != 1) {
+        if (stop == self->battery_.root && self->page_index_ != 1) {
             self->ShowPage(1);
         } else if ((stop == self->sound_ || stop == self->invert_) && self->page_index_ != 0) {
             self->ShowPage(0);
@@ -335,7 +328,7 @@ private:
         if (indicator_host_ != nullptr) {
             lv_obj_delete(indicator_host_);
         }
-        body_ = back_ = hardware_ = indicator_host_ = rows_ = wifi_row_ = band_ = sound_ = wifi_ = invert_ = sleep_ = nullptr;
+        body_ = back_ = indicator_host_ = rows_ = wifi_row_ = band_ = sound_ = wifi_ = invert_ = sleep_ = nullptr;
         battery_ = {};
         Build();
         rebuilding_ = false;
@@ -415,15 +408,11 @@ private:
         }
     }
     static void OnBack(lv_event_t *) { router::Pop(); }
-    // The hardware test replaces the settings, not stacked on them: its Display screen's own pages are the fourth screen up, at
-    // router::kMaxDepth, so Back from the test's home goes to the deck's home (the person, 2026-11-26).
-    static void OnHardware(lv_event_t *) { router::GoToRoute(flow::kRouteHardware); }
 
     lv_group_t *group_ = nullptr;
     lv_obj_t *page_ = nullptr;
     lv_obj_t *body_ = nullptr;
     lv_obj_t *back_ = nullptr;
-    lv_obj_t *hardware_ = nullptr;
     lv_obj_t *rows_ = nullptr;
     lv_obj_t *wifi_row_ = nullptr;
     lv_obj_t *band_ = nullptr;

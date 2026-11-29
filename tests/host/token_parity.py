@@ -36,6 +36,7 @@ FRONT_ONLY = ("version", "name", "description", "components")
 HEADER_ONLY = {
     "kNoShadow": "the elevation struct's value for a level with no offset; elevation.0 gives none",
     "kFocusRingReach": "derived from two spacing tokens, for the static_asserts",
+    "kEditRingReach": "derived from two spacing tokens: the editing ring's reach, which a clipping band leaves room for",
     "detail::kScale": "the list of primitives the type-grid static_assert walks",
     "kTouchSwipeDistance": "touch distances are STICKY_DESIGN_TOKENS §10's, proposed and not yet DESIGN tokens",
     "kTouchFlickDistance": "as kTouchSwipeDistance",

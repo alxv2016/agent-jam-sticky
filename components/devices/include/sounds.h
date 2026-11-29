@@ -1,7 +1,7 @@
 // Agent Jam Sticky's sound words — tick, at end, error, success, recording start and recording stop, then the agent deck's
 // four event sounds: attention, link up, usage limit and agent start — each one of DESIGN.md's sound tokens (design_tokens.h
 // `kSound*`), chosen by the person by ear from candidates in the agent deck's 8-bit style. devices::Play(Word) plays one; the
-// hardware test's audition and its `sound <name>` list them (DESIGN → Motion → Sound; STICKY_DESIGN_TOKENS §5).
+// bench console's `sound` lists them and `sound <name>` plays one (DESIGN → Motion → Sound; STICKY_DESIGN_TOKENS §5).
 
 #pragma once
 

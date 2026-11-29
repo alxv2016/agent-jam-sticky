@@ -6,5 +6,5 @@
 // MINIMAL_BUILD then builds nothing only it required (APP_ARCHITECTURE §1, §4).
 //
 // Only lines starting FEATURE( are read, by the preprocessor and by CMake alike.
-FEATURE(hw_test)
+FEATURE(bench_console)
 FEATURE(agent_deck)

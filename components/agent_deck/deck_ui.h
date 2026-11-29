@@ -164,15 +164,36 @@ inline lv_obj_t *WordsIn(lv_obj_t *o)
     return nullptr;
 }
 
-// A line tight under its heading: `spacing.xs` between the two words' own boxes, the line boxes' leading taken back in the line's margin,
-// so the tuck holds at any role's size (DESIGN → Layout → Spacing). Either may be a box round its words: a stepped line, a row.
+// The last words in `o`, itself when it is a label: a status block's line, under its heading.
+inline lv_obj_t *LastWordsIn(lv_obj_t *o)
+{
+    if (o == nullptr || lv_obj_check_type(o, &lv_label_class)) {
+        return o;
+    }
+    for (uint32_t i = lv_obj_get_child_count(o); i-- > 0;) {
+        if (lv_obj_t *found = LastWordsIn(lv_obj_get_child(o, static_cast<int32_t>(i)))) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+// `line` stands `gap` under `over` between the two words' own boxes, the line boxes' leading taken back in the line's margin, so the gap
+// holds at any role's size (DESIGN → Layout → Spacing). Either may be a box round its words: a stepped line, a row, a group whose last
+// words are `over`'s.
+inline void StandUnder(lv_obj_t *over, lv_obj_t *line, int32_t gap)
+{
+    lv_obj_t *above = LastWordsIn(over);
+    lv_obj_t *under = WordsIn(line);
+    const int32_t leading = (above != nullptr ? lv_obj_get_style_pad_bottom(above, LV_PART_MAIN) : 0) +
+                            (under != nullptr ? lv_obj_get_style_pad_top(under, LV_PART_MAIN) : 0);
+    MarginTop(line, gap - leading);
+}
+
+// A line under its heading as a label over its one line: `spacing.pair-sm` between their own boxes (DESIGN → Layout → Spacing).
 inline void TuckUnder(lv_obj_t *heading, lv_obj_t *line)
 {
-    lv_obj_t *over = WordsIn(heading);
-    lv_obj_t *under = WordsIn(line);
-    const int32_t leading = (over != nullptr ? lv_obj_get_style_pad_bottom(over, LV_PART_MAIN) : 0) +
-                            (under != nullptr ? lv_obj_get_style_pad_top(under, LV_PART_MAIN) : 0);
-    MarginTop(line, dt::kSpacingXs - leading);
+    StandUnder(heading, line, dt::kSpacingPairSm);
 }
 
 // The state chip, centred across the glass at `kChipTop`: a row the glass's width holds it, so its words changing keeps it centred. Home's

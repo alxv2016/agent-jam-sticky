@@ -179,18 +179,21 @@ void Home::BuildSplash()
     // The mascot waving in the home view's place, so the screen hands over to home with the mascot where it stands.
     stage_.Build(splash_, kMascotX, kMascotY, kMascotCell);
     // Under it, centred: the logo, its line and the maker's name.
+    // The logo and its line are one group; the maker's name stands apart under it, a group of its own.
     lv_obj_t *column = Column(splash_, dt::kSpacingContent);
     lv_obj_set_flex_align(column, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_pos(column, dt::kSpacingEdge, kMascotY + kMascotH + dt::kSpacingLg);
-    lv_obj_t *logo = lv_image_create(column);
+    lv_obj_t *brand = Column(column, dt::kSpacingContent);
+    lv_obj_set_flex_align(brand, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *logo = lv_image_create(brand);
     lv_image_set_src(logo, &agent_deck_logo);
     lv_obj_set_style_image_recolor(logo, ui::Level(dt::kColorTextPrimary), 0);
     lv_obj_set_style_image_recolor_opa(logo, LV_OPA_COVER, 0);
     lv_obj_set_clickable(logo, false);
-    lv_obj_t *line = Words(column, Type::kCaption, "Designed for Creators");
+    lv_obj_t *line = Words(brand, Type::kCaption, "Designed for Creators");
     MarginTop(line, dt::kSpacingMd);
     lv_obj_t *by = Words(column, Type::kTitle, "ALXV Labs");  // ux-exception: the maker's name, a proper noun
-    MarginTop(by, dt::kSpacingXl);
+    StandUnder(brand, by, dt::kSpacingXl);
     stage_.ToFront();
 }
 

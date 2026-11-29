@@ -42,7 +42,7 @@ heading path for why. Do not renumber; add new material under the next free numb
 | 10 | [Paging and the swipe](#10-paging-and-the-swipe) | How a list view, a text view and a horizontal pager turn a page: the pages, the swipe's thresholds and window, the lift, the ends and who owns a drag |
 | 11 | [The keyboard](#11-the-keyboard) | The pages and keys, the key-by-key walk, how a press types, the typing-only partial count, and what the field component will take over |
 | 12 | [The select sheet](#12-the-select-sheet) | The bottom sheet a dropdown opens: its height, how many rows a page, and the overlay that takes and gives back focus |
-| 13 | [Claude's mascot page](#13-claudes-mascot-page) | The mascot's widget and demo page as ported from the agent deck: the moves and their pace, the cell, the page's layout and controls, its sounds, the V1.0's waveform |
+| 13 | [Claude's mascot](#13-claudes-mascot) | The mascot's widget as ported from the agent deck: the moves and their pace, the cell, where a page stands it, its sounds, the V1.0's waveform |
 | 14 | [The agent deck port's additions](#14-the-agent-deck-ports-additions) | What the deck's screens needed of the kit: the `title`, `caption-strong` and `caption-regular` roles, words one size down, the small chip, the foot's icons and the link indicator, the stacked status block, a list row's body title and its supporting line, a detail row's labels, the outlined network row, the swipe page, the timed holds, the stepped line, the settings' one left edge and the quiet words' proof |
 
 ---
@@ -207,8 +207,7 @@ partial one (§2.2).
   grey: DESIGN → Exceptions → Quiet words argues it against principle 1 and bounds it to a supporting line, `caption`, on the deck's screens,
   never the one thing a screen says. No other word takes the role, and the floor holds for every one.
 - **The look is in the kit behind one call** — `ui::QuietWords(label)` (`components/ui/ui.cpp`) sets the label's text colour to
-  `ui::Fill(kColorTextQuiet)`, the token in the header (`kColorTextQuiet`, level 1). It is on the kit page ("Quiet words") beside
-  `text-secondary`. A screen of the deck takes it for the four places above.
+  `ui::Fill(kColorTextQuiet)`, the token in the header (`kColorTextQuiet`, level 1). A screen of the deck takes it for the four places above.
 
 ### 2.4 The glass inverted
 
@@ -414,9 +413,9 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
 | `kSoundTickMaxMs`, `kSoundMaxMs` | 40, 600 ms | `sound.tick-max`, `sound.max`: a tick's longest and any other sound's, held by the same two |
 | `kSoundMomentsMaxMs` | 460 ms | `sound.moments-max`: the mascot's moments told since the last refresh, joined and played in turn as the next refresh starts, while they fit; the rest dropped (below) |
 | `kSoundMascotBlink` … `kSoundMascotFlop` | 10–120 ms each | `sound.mascot-*`: Claude's mascot's 25 moments, in `widgets::MascotSfx`'s order — the agent deck's `kFx*` effects at the deck's own pitches, the person's ear on a V2.0 (2026-11-24, the console's `sound ab`) over the same moved into the band; the header's `static_assert`s hold them to `sound.max` |
-| `kSoundMascotTyping`, `Spin`, `Success`, `Wave`, `Think` | 0.9–3.6 s each | The mascot's music, the deck's `kWorking`, `kSpin`, `kSuccess`, `kWave` and `kThink`: `devices::PlayMusic` keeps it in time with its move under every other sound (`sound_rules.h` `MusicAt`); the mascot page picks it as the deck's stage does (`mascot_rules.h` `MusicOnView`) |
+| `kSoundMascotTyping`, `Spin`, `Success`, `Wave`, `Think` | 0.9–3.6 s each | The mascot's music, the deck's `kWorking`, `kSpin`, `kSuccess`, `kWave` and `kThink`: `devices::PlayMusic` keeps it in time with its move under every other sound (`sound_rules.h` `MusicAt`); the deck's stage picks it by the move on view (`mascot_voice_rules.h`) |
 | `kWaitIndicatorDelayMs` | 1000 ms | Declared for DESIGN.md's rule — a wait's indicator drawn only once the wait has run this long, `motion.wait-indicator`; no screen has a wait indicator yet |
-| `kSelfUpdateMinMs` | 5000 ms | The period of the hardware-test screens' self-updates (Sensors, Battery and power) — DESIGN.md's floor between two self-driven redraws of an area, `motion.self-update`, which no code enforces |
+| `kSelfUpdateMinMs` | 5000 ms | The period of the deck's screens' self-updates — DESIGN.md's floor between two self-driven redraws of an area, `motion.self-update`, which no code enforces |
 | `kClockTickMs` | 60000 ms | Declared for DESIGN.md's clock redraw, `motion.clock-tick`; the firmware has no clock yet |
 | `kMotionKeyRepeatDelayMs` | 600 ms | How long UP or DOWN is held before it steps again, `motion.key-repeat-delay` — `kKeyRepeatDelayUs` in `key_rules.h`, which also lets a step that drew nothing be followed this long after it |
 | `kMotionKeyRepeatPeriodMs` | 500 ms | How often a held UP or DOWN steps after that, `motion.key-repeat-period` — `kKeyRepeatPeriodUs` in `key_rules.h` |
@@ -425,8 +424,7 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
 | `kMarqueePasses`, `kMarqueeGapSpaces` | 3, 3 | A stepped line's passes before it rests, and the spaces before its words come round: counts, no size or time, so no DESIGN token — in `token_parity.py`'s `HEADER_ONLY` as the refresh policy's are |
 
 - **The ten sound words are DESIGN.md's `sound.*` tokens, and `devices` plays them by word** (`sounds.h`: `kSounds`, in
-  `sound::Word`'s order, `devices::Play(Word)`). The hardware test's Buttons and buzzer screen has a row for each, and the
-  console's `sound <name>` plays one by its token's name (`tick`, `at-end`, `error`, `success`, `recording-start`,
+  `sound::Word`'s order, `devices::Play(Word)`). The console's `sound <name>` plays one by its token's name (`tick`, `at-end`, `error`, `success`, `recording-start`,
   `recording-stop`, `attention`, `link-up`, `usage-limit`, `agent-start`). The person chose the first six by ear on a
   V1.0. They chose the deck's four from a draft (2026-11-26). The deck's four lead (`sound::Leads`, DESIGN → Motion →
   Sound). While one sounds, `devices::PlayMoments` drops the frame's moments.
@@ -439,12 +437,9 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
   The mascot's widget tells its moments at the deck's pace as it draws. A frame renders and goes out only as the last
   refresh ends, so a frame's moments are those told since. A press's tick cuts them as it cuts any sound. Whether the ink's
   change lands with them — the drive is about 416 ms on a V2.0 — is not yet heard on the glass `[?]` (MASCOT §6).
-- **The mascot page shows the refresh it costs.** The hardware test's `hw.mascot` page (`components/hw_test/mascot_page.cpp`,
-  its passes in `mascot_rules.h`, `tests/host/mascot_rules_test.cpp` `[HOST]`) counts the glass's frames in the stage's
-  corner as "n of N". A three-line readout under the move shows the partials since the last full refresh (`Stats::partials`
-  of `kRefreshPartialLimit`) and the full refreshes since the page opened. A move draws through a full refresh: the frame
-  the twentieth partial falls on is drawn full and the move goes on, and the readout's counts are redrawn with the next
-  frame. Stopping a move drops its moments not yet played (`devices::DropMoments`). Not yet seen on the glass `[?]`.
+- **A move draws through a full refresh**: the frame the twentieth partial falls on (`kRefreshPartialLimit`) is drawn full and
+  the move goes on. Stopping a move drops its moments not yet played (`devices::DropMoments`). The partials and fulls the
+  glass drew show in the refresh log (`<kind> refresh: <n> ms`, `components/lvgl_display/display.cpp`) `[FW]`.
 - **A widget asks the at-end sound by cue, never the buzzer** — `lvgl_display::PlayCue(Cue::kAtEnd)`, which the shell
   sets to `devices::Play(Word::kAtEnd)` (`SetCuePlayer`). The list view and the horizontal pager ask it when a swipe would
   turn past the last or the first page. The text view, open for reading, when UP or DOWN or a swipe would. The range
@@ -454,13 +449,10 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
   lift. UP and DOWN that walk a list's rows leave it at its end for the next control, as the group wraps, and ask nothing.
   `tests/host/slide_off_lvgl_test.cpp` and `swipe_lvgl_test.cpp` count the cue `[HOST]`. On a V1.0 and a V2.0 the at-end
   sound cuts a key's tick, and the outcome sounds read through a refresh in flight `[SEEN]`.
-- **Outcomes sound where they happen** — the hardware test's Microphone screen plays `sound.recording-start` at the press,
-  lets the microphone settle at least as long as the sound has left, so the recording never holds it, and closes on
-  `sound.recording-stop`, or `sound.error` when the read failed. Its Storage screen's Read says its outcome in the
-  status line — "Card read." sounds `sound.success`, "No card. Insert one to read it." and the mount failure sound
-  `sound.error` — while its label keeps the facts (the next bullet). The kit page's keyboard and dialog
-  are samples with no real outcome — Join with too short a password is a disabled action, which gets the tick alone, and
-  a destructive action confirmed gets the press's tick (DESIGN → Motion → Sound) — so they sound none.
+- **Outcomes sound where they happen** — a status line that says an outcome sounds it by cue (the next bullet): a success
+  `sound.success`, a failure `sound.error`. A keyboard or dialog with no real outcome sounds none: Join with too short a
+  password is a disabled action, which gets the tick alone, and a destructive action confirmed gets the press's tick
+  (DESIGN → Motion → Sound).
 - **The status line sounds by cue and refreshes the band alone** — `router::Say` asks `lvgl_display::PlayCue(Cue::kSuccess)`
   or `Cue::kError` just before it sets the band's words, and the shell's cue player (`app_shell`) maps them to
   `devices::Play(Word::kSuccess)` and `kError`. Info asks nothing. Held under an overlay, the news sounds when it is drawn,
@@ -475,15 +467,15 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
 - **A full refresh is drawn for** these, in order, with the code that sets each in
   [STICKY_EPAPER_WAVEFORMS §3.4](STICKY_EPAPER_WAVEFORMS.md#34-which-refresh-a-frame-gets):
   - the first frame after boot or wake;
-  - a full a screen asks for (`RequestFull`, the hardware-test screens');
+  - a full a screen asks for (`RequestFull`);
   - the update after `kRefreshPartialLimit` partials;
   - the one-bit frame after a greyscale refresh;
   - on the V1.0, the pause of 2 s after 150 frames by scans;
   - as a recovery, a partial that fails, drawn again in full at once, and the next frame after a failed refresh, settle or
     standby, since the glass is then unknown.
 
-  A greyscale full refresh is for a still screen showing an image (DESIGN → Colors → The four levels). No product screen
-  has one yet, and the hardware-test Four greys screen draws one as a fixture.
+  A greyscale full refresh is for a still screen showing an image (DESIGN → Colors → The four levels). No screen
+  has one yet.
 - **DESIGN.md also keeps a full refresh for closing a full-glass overlay and for the frame left before sleep** (DESIGN →
   Motion → Nothing animates). The router sets one as a full-glass overlay closes, and the keyboard is the one
   (`router::CloseOverlay` calls `lvgl_display::RequestFull`). No screen has that last frame yet. A bottom sheet and a dialog
@@ -554,8 +546,8 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
 - **An open overlay holds the screen under it, by DESIGN.md's rule** — what changes underneath is kept in state and
   drawn when the overlay closes, so the overlay's own refresh is never queued behind the page's. The select sheet, the dialog
   and the keyboard are overlays on the router's stack (APP_ARCHITECTURE §7). The screen under one hears `OnCovered(true)` as the
-  first opens and `OnCovered(false)` as the last closes. The hardware-test screens that update themselves (Sensors, Battery
-  and power) pause their timer meanwhile and, uncovered, read at once (`lv_timer_ready`).
+  first opens and `OnCovered(false)` as the last closes. The deck's home stops the mascot's stage meanwhile and, uncovered, starts it again
+  and draws what changed.
 - **Which refresh a frame gets is the display's policy** — a refresh by the controller's own waveform, or, on the
   SSD1677, scans for a small change. Scans never count toward `kRefreshPartialLimit`, and after 150 scan frames the next
   pause of 2 s gets the full refresh ([STICKY_EPAPER_WAVEFORMS §3.4](STICKY_EPAPER_WAVEFORMS.md#34-which-refresh-a-frame-gets)).
@@ -568,7 +560,7 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
   the host tests — and leaves the header's comments, its derived symbols and its `static_assert`s where a person
   writes them.
 - **A symbol in the header that is no front-matter token is in the check's `HEADER_ONLY` list, with its reason.** They
-  are the elevation struct's `kNoShadow`, the derived `kFocusRingReach` and `detail::kScale`, and the touch thresholds
+  are the elevation struct's `kNoShadow`, the derived `kFocusRingReach`, `kEditRingReach` and `detail::kScale`, and the touch thresholds
   (§10). The rest are the refresh policy's `kRefreshPartialLimit` and `kFeedbackTickMs`, and a stepped line's counts, `kMarqueePasses` and `kMarqueeGapSpaces`.
   §5's names for three motion delays (`kWaitIndicatorDelayMs`,
   `kSelfUpdateMinMs`, `kClockTickMs`) are in its `ALIASES` list, each checked equal to the token symbol it names. An
@@ -626,13 +618,13 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
 | A script that compares DESIGN.md's front matter with §2's tables | Open | A change to a colour role, which §2's tables would have to follow by hand |
 | The glyph ranges beyond ASCII and · ° × – — ’ • … — a name with an accent, a currency — and what a character outside them draws: LVGL's placeholder box is on (`CONFIG_LV_USE_FONT_PLACEHOLDER`) | Open | An out-of-range character drawn on the glass; the first strings that need more |
 | The glass's real white and black, against the levels' nominal 21 : 1 | Open | A reading with a light meter on a V1.0 and a V2.0 board |
-| The kit port's controls built and not yet seen on the glass: the checkbox and radio rows, the button icons, the horizontal pager, the roller with the Clock screen, the carousel with the Welcome screen, wrapping detail and radio rows, the escape chain's first link and slide-off; and whether a facts page's 432 × 480 ring leaves a ghost on either panel, and whether people press OK on a facts page and wait | Open | The kit page and the hardware test's screens walked on a V1.0 and a V2.0 |
+| The kit port's controls built and not yet seen on the glass: the checkbox and radio rows, the button icons, the horizontal pager, the roller, the carousel, wrapping detail and radio rows, the escape chain's first link and slide-off; and whether a facts page's 432 × 480 ring leaves a ghost on either panel, and whether people press OK on a facts page and wait | Open | A deck screen that uses each, walked on a V1.0 and a V2.0 |
 | When a mascot moment's sound lands against the ink's change: the offset from a refresh's start to the ink moving, which a moment waits for (§13) | Open | A bench measurement on a V1.0 and a V2.0 |
 | The mascot's music — the typing, the spin, the success, the wave and the thinking — in time with its move under the moments (§13) | Open | Heard on the board |
 | The mascot's fades on the glass (§4.1, §13): the person's look at the body and turned-side fades on the deck's screens, the needs-you avatars and the off frame, and the eighth's staggered dots | Open | The deck seen on a V1.0 and a V2.0 |
 | The select sheet with no outline and its chosen row on `band` (§12): whether its partial close leaves a ghost where the dithered row stood, and whether its edge holds over a dithered field, card or chip | Open | The sheet opened and closed on a V1.0 and a V2.0 |
 | The inverted glass (§2.4): whether partial refreshes leave more traces on a black page, whether the one-in-eight card reads as a grey and not lines, and whether the panel's border shows white round the black; on a greyscale frame `GrayLevel` reads the sparse codes as white, so a disabled control's words draw black, not the one-bit frame's light grey | Open | Invert screen walked on a V1.0 and a V2.0; a greyscale page with a disabled control |
-| A reduced-motion setting for Claude's mascot — its branch the move's end pose alone, its moment with it (MASCOT §6) — since the moves run at the glass's pace and only the demo page plays them; the widget's `lv_anim_start` carries an `a11y-exception` until then | Open | The first screen other than the hardware test's demo page that shows the mascot moving |
+| A reduced-motion setting for Claude's mascot — its branch the move's end pose alone, its moment with it (MASCOT §6) — since the moves run at the glass's pace; the widget's `lv_anim_start` carries an `a11y-exception` until then | Open | The deck's screens seen with the mascot moving, on a V1.0 and a V2.0 |
 
 ## 9. The ring outside and the ported widgets
 
@@ -739,7 +731,7 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
   pages at 248 px. `widgets::detail::ThumbAt` (`src/internal/scroll_rules.h`) is the rule, and
   `tests/host/scroll_test.cpp` checks it for 1 to 60 pages `[D]`. Everything fitting hides the indicator.
   **Where it is centred:** on the glass's height (400), the same on every page, for a list that fills the content column,
-  Home's. For a view in a page that holds more, the kit page's, it is centred on the view itself, where the glass's
+  Home's. For a view in a page that holds more, the settings' rows, it is centred on the view itself, where the glass's
   middle is not the view's. `widgets::IndicatorCentre` says which. The lane stands 19 px past its host's right edge, more than a ring reaches, so
   the host's `ext_draw_size` is widened to it: LVGL clips a child to its parent's area plus that size, and the lane would
   not draw at all `[D]`.
@@ -807,9 +799,9 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
   to scroll. The group's `LV_STATE_EDITED` is the one truth that opens it, shows the band and the footer's bar, and closing it reports one
   change when the value is not the one it opened on. The footer's bar (`MakeRollerFooter`) is bound with `SetRollerFooter`. It hides only
   the footer's parts that are showing at the time, shows those again, and forgets a roller that is deleted while open. `tests/host/roller_rules_test.cpp`
-  and `roller_lvgl_test.cpp` hold the rules and the widget on LVGL's real input, and the Clock screen's set (`hw_test/clock_rules.h`) `[HOST]`.
-- **The carousel is one card turned in place** (`widgets::MakeCarousel`; its behaviour is DESIGN → Carousel): the card is 432 × 588 on the
-  Welcome screen, the content column's width and the rest of its height. Its words stand 20 px in from the card's edge (17 inside the outline).
+  and `roller_lvgl_test.cpp` hold the rules and the widget on LVGL's real input, `[HOST]`. No deck screen uses the roller yet.
+- **The carousel is one card turned in place** (`widgets::MakeCarousel`; its behaviour is DESIGN → Carousel): the card is the content column's width, 432 px,
+  and the rest of its height, 588 px. Its words stand 20 px in from the card's edge (17 inside the outline).
   Under it "2 of 4" in `caption` and the page dots `spacing.md` after, and the footer's three slots, each 133 wide and `spacing.md` apart, at
   x 24, 173 and 322 — Back in a slot of its own, so hiding it on the first card leaves it empty. A turn sets the card's two labels, the words,
   the dots, Next's label and Back's visibility in one LVGL frame, so a V2.0 draws one partial. Hiding Back hands the ring to Next
@@ -817,7 +809,7 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
   the drag to go to. Holding OK leaves through `router::AttachEscape`, which the screen's `OnCreate` calls and the router runs after the
   overlays and before going back, so it works at the root. The host render of the built screen is pixel for pixel the draft redrawn with Skip
   outlined `[HOST]`. `tests/host/carousel_lvgl_test.cpp` drives it with a scripted finger and the buttons, `carousel_escape_lvgl_test.cpp` holds OK at
-  depth 1 and 2 `[HOST]`. The hardware test's "Welcome" screen shows it with four cards of illustrative copy.
+  depth 1 and 2 `[HOST]`. No deck screen uses it yet.
 - **A row's content is centred on its height** — one line or more (DESIGN → Components → The kit). LVGL sizes a flex
   track to its tallest child, so a row's `min_height` alone pads below its content. The pattern that holds is a content
   column that takes the row's height and centres its lines (`setting_row.cpp`, `select_sheet.cpp`). A row with a fixed
@@ -857,30 +849,14 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
   caller's. It chooses it: a disabled one is ignored, the chosen
   one sends nothing, another clears the group's other tagged children and then sends `LV_EVENT_VALUE_CHANGED` on itself. A card of any
   number flips and sends each time. `SetRadioChosen` and `SetChoiceChosen` set the state, clearing the group when they choose, and send
-  nothing. The hardware test's hand-clearing of both is gone. Its Reminders screen listens for the change and says the choice in the
+  nothing. A screen listens for the change and says the choice in the
   status line (`router::Say`). `tests/host/choice_group_lvgl_test.cpp` drives OK and a tap through the real input.
-- **The kit page shows every widget on the glass** (`UI kit` on the hardware-test home), each with a disabled sample where
-  it can be disabled:
-  - buttons, buttons with a glyph, icon buttons, toggle rows, toggle icon rows, checkbox rows, radio button rows, rows,
-    chips, segments;
-  - progress, step and page dots, radio rows, choice cards, sliders;
-  - a paged list view and text view, Wi-Fi network rows, the failed-join dialog;
-  - dropdowns that open the select sheet (three options, eight with a long one, and a disabled one);
-  - rollers (Count stops, Hour goes round, with the footer's Cancel while one is open);
-  - a horizontal pager of chips (the carousel has its own Welcome screen);
-  - the keyboard opened from two buttons, and status blocks.
-- **The kit page turns by whole-section pages** (`hw_test.cpp`: `KitPageColumn`, `KitUnits`, `PageKit`; DESIGN → Layout →
-  Paging). Its blocks stand in a column inside a band a ring's reach (10 px, the open ring) wider and taller all round. A
-  page is the column moved up to the page's top and the band cut at its bottom, so the content keeps its height and Back
-  its place. The units: a section whole when it fits the content's 628 px; else its groups, split at their names
-  (`KitName`); else its blocks, a block too tall split into the blocks inside it. The heading always joins what follows
-  it, the first block cut to the room the heading leaves. 28 pages. The walk turns to the page that holds the focused
-  control (`KitPageOf`: its highest ancestor that fits one page, so a list view's rows stay the view's). A swipe begun
-  anywhere turns one page (`widgets::ClaimPageSwipe`), `sound.at-end` past either end, a ring the new page hides moved
-  to its first control. A page with nothing to press gets a stop: an unseen box over its blocks with the ring round
-  them, `rounded.lg`, in the walk between its neighbours' controls (Status blocks and Stacked status blocks).
-  `tests/host/screen_audit_lvgl_test.cpp` measures each page as a view, and counts the column as the page, as it counts
-  a scrolling column `[HOST]`.
+- **The kit's widgets are in `components/widgets`, each with a disabled variant where it can be disabled.** The controls are
+  buttons, buttons with a glyph, icon buttons, toggle rows, toggle icon rows, checkbox rows, radio button rows, rows, chips,
+  segments, choice cards, sliders, dropdowns that open the select sheet, rollers and the keyboard. The rest show or hold:
+  progress, step and page dots, a paged list view and text view, Wi-Fi network rows, the failed-join dialog, a horizontal
+  pager of chips, the carousel and status blocks.
+  The deck's screens use some. The rest have no screen yet, and the host tests drive them.
 
   `tests/` has no check of the widgets, only of the dither's words (§4) `[D]`. The host render of
   each beside the draft is the gate-2 picture.
@@ -926,7 +902,7 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
   `touch-exception` marks that line). LVGL reads a drag after its own `LV_INDEV_DEF_SCROLL_LIMIT`, 10 px. Each move is
   logged with its time and the net travel so far, finger up positive, and the band is put back where the page keeps it at
   once, so nothing moves under the finger and the page lands in one refresh after the lift. LVGL's `LV_EVENT_GESTURE`
-  is not used: it does not fire while another object scrolls, as the type scale page does.
+  is not used: it does not fire while another object scrolls.
 - **The decision is `PageTurn` in `components/widgets/src/internal/swipe_rules.h`**, a pure function tested on the computer
   by `tests/host/swipe_test.cpp` (`bash tests/host/run.sh`). The thresholds are in the token header and hold
   under a finger on a V1.0 and a V2.0 `[SEEN]`:
@@ -970,7 +946,7 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
   its hit area or within `spacing.md` of them. A lift farther off is slide-off. The router cancels the press
   (`router::CancelOnSlideOff`, [APP_ARCHITECTURE §7](APP_ARCHITECTURE.md#7-screens-routes-and-focus)), the slider hears `LV_EVENT_PRESS_LOST` and keeps the value it had when the finger went
   down (saved on `LV_EVENT_PRESSED`). `tests/host/slide_off_lvgl_test.cpp` checks both `[HOST]`. The page
-  behind a view — the kit page, which turns by whole sections — never takes a drag that starts on a view, and takes any
+  behind a view never takes a drag that starts on a view, and takes any
   other.
 - **A slider's release is not a tap after a drag** — a touch that scrolled anything leaves the track's value alone
   (`lv_indev_get_scroll_obj`), so a vertical drag that began on a slider never sets it.
@@ -1125,20 +1101,18 @@ deck gives it `model::InvertOn()` at boot and on each change (DESIGN → Colors 
   sheet is clickable and does nothing, so a touch above the sheet is eaten and a drag does not reach the page behind.
 - **A dialog opens over it the same way** (`widgets::OpenDialog`): its two buttons are the only stops, and closing it gives the
   buttons back to the sheet's chosen row, ringed if it wore the ring when the dialog opened.
-- **The kit page** shows a dropdown of three options, one of eight whose last option is two lines, and a disabled one. Opening
-  the sheet and walking it is a gate 3 look for the scrolled page behind and the partial refreshes.
 
 ---
 
-## 13. Claude's mascot page
+## 13. Claude's mascot
 
 **Claude's mascot is ported from the agent deck with its moves' numbers unchanged, and plays as a few-frame flipbook:
 whatever pose is current as each partial refresh starts, one bit a pixel, about 2 frames a second on either board** —
 the person's choice, 2026-11-24. The widget is `components/widgets/src/mascot.cpp` (`include/widgets/mascot.h`, its
-frames in `src/internal/mascot_frames.h` as the deck has them, its lengths in `src/internal/mascot_theme.h`); the demo
-page is `components/hw_test/mascot_page.cpp`, route `hw.mascot`, Home's row before About. It is drafted and reviewed
-with the [`mascot-animation`](../.agents/skills/mascot-animation/SKILL.md) skill, its host side in `.agents/project.py`
-→ `MASCOT`. The page is built and not yet seen on the glass `[?]` (§8).
+frames in `src/internal/mascot_frames.h` as the deck has them, its lengths in `src/internal/mascot_theme.h`). It is drafted
+and reviewed with the [`mascot-animation`](../.agents/skills/mascot-animation/SKILL.md) skill, its host side in
+`.agents/project.py` → `MASCOT`. A new move is judged where it plays, on the deck's screens, brought by the mock day
+(STICKY_AGENT_DECK §6; the person, 2026-11-28).
 
 - **The moves are the deck's first, seen at the glass's pace; hand-picked key poses come after,** through the
   animation gate — the person's choice, 2026-11-24. A move's length is the deck's and the widget's own data
@@ -1149,37 +1123,27 @@ with the [`mascot-animation`](../.agents/skills/mascot-animation/SKILL.md) skill
   the walls (`kMascotTrips` off; STICKY_AGENT_DECK §6) `[D]`.
 - **The cell is 24 px** (`spacing.mascot-cell`), 1.5× the deck's, a mascot pixel three whole 4 × 4 dither tiles — the
   person's choice over 2×, whose finish, dust and work ran off the 480 px glass.
-- **The page is portrait, 480 × 800** (`kScreenWidth`, `kScreenHeight`), not the deck's landscape stage. A 360 px
-  stage band stands under the status bar, the mascot centred on its bottom edge (`kMascotPageCentreX` 240,
-  `kMascotPageCentreY` 324). It is free to go off the glass, the walk and the skip excepted (STICKY_AGENT_DECK §6): the finish's flag reaches 10 px past the right edge in
-  its widest frames. The status bar's title names the move and its place; under the stage, a three-line readout of its
-  frames and the glass's partials and fulls (§5), Previous and Next, the Move sounds toggle, and Back, Loop and
-  Play/Stop in the footer — the person's answers and yes, 2026-11-24.
-- **It opens on Rest, still, with no blink at rest.** Each move runs as the deck's stage runs it (`mascot_stage_run`),
-  the live "n of N" in the stage's corner, N the pass's length over a frame until it has played and the count it took
-  after. Loop replays the move with the deck's 1.5 s rest between passes until Stop.
+- **A page stands the mascot at `kMascotPageCentreX` 240 and `kMascotPageCentreY` 324** (`widgets/mascot.h`), on the
+  portrait 480 × 800 glass (`kScreenWidth`, `kScreenHeight`). It is free to go off the glass, the walk and the skip
+  excepted (STICKY_AGENT_DECK §6): the finish's flag reaches 10 px past the right edge in its widest frames.
 - **Its sounds are the deck's own, at its pitches, on the note player, one voice, synced at the glass's pace.** The
   person chose them by ear on a V2.0, 2026-11-24. They win over the same sounds moved into the buzzer's band, and over
   the deck's synth streamed through the buzzer, which hisses. How the moments are queued and played is §5.
-- **On a V1.0 the page keeps the person's preset, by default the kept waveform, about 1.84 frames a second** — the
+- **On a V1.0 the mascot runs on the kept waveform by default, about 1.84 frames a second** — the
   person's choice, 2026-11-25, after the faster drives left the moves' ghost on the mascot's dithered body
   ([STICKY_EPAPER_WAVEFORMS §3.5](STICKY_EPAPER_WAVEFORMS.md#35-presets-and-defaults)).
-- **The page is the first place where something animates**: DESIGN → Motion's "Nothing animates" is answered for
-  it by DESIGN → Exceptions → The hardware-test demo, and for the agent deck's screens by DESIGN → Exceptions → Claude's mascot on the
-  deck's screens (§14).
+- **The mascot is the first thing that animates**: DESIGN → Motion's "Nothing animates" is answered for the agent
+  deck's screens by DESIGN → Exceptions → Claude's mascot on the deck's screens (§14).
 
 ## 14. The agent deck port's additions
 
-What the agent deck's screens needed of the kit, each opt-in: every existing widget's default look is unchanged, and the audit's frames
-of the hardware test (the kit page's first seventeen glass-fulls, measured while it scrolled by pixel, and every ringed stop's
-frame) match the frames drawn before the additions, byte for byte `[D]`. The checks are `tests/host/deck_kit_lvgl_test.cpp` (281 checks on LVGL's real layout, fonts and renderer at 480 × 800),
-`tests/host/token_parity.py` for the tokens and the design check for §2; each addition has a specimen on the kit page, "Small chips" to
-"Quiet words" at its foot. The deck's screens are built from these calls alone; the harness that drafted them reached past the
+What the agent deck's screens needed of the kit, each opt-in: every existing widget's default look is unchanged. The checks are `tests/host/deck_kit_lvgl_test.cpp` (281 checks on LVGL's real layout, fonts and renderer at 480 × 800),
+`tests/host/token_parity.py` for the tokens and the design check for §2. The deck's screens are built from these calls alone; the harness that drafted them reached past the
 kit in places, and these are the places.
 
 ### 14.1 Words and roles
 
-- **Three roles** — `title`, `caption-strong` and `caption-regular` (§3), the last with the one new font, `bitcount_400_26`. The role table of `ui`, `s_roles`, has ten rows now, in the order of the enum. The hardware test's type scale page roles and the screen audit's role list know the three. So a 30 px semibold, a 20 px bold or a 20 px regular
+- **Three roles** — `title`, `caption-strong` and `caption-regular` (§3), the last with the one new font, `bitcount_400_26`. The role table of `ui`, `s_roles`, has ten rows now, in the order of the enum. The screen audit's role list knows the three. So a 30 px semibold, a 20 px bold or a 20 px regular
   is a role there and no longer an off-scale size.
 - **Words one size down: `widgets::SetWordsRole(obj, role)`** (`widgets/words_role.h`) — walks `obj` and every child and brings each label
   set in a larger size than `role` down to it. It sets the font, LVGL's line space (the role's pitch less the font's height) and
@@ -1213,7 +1177,7 @@ kit in places, and these are the places.
   line. So a title in `body` and a `caption` line under it are 40 + 32, 72, inside the row's 80 less its 2 × `spacing.sm`, 64. They stand
   centred 4 px into the padding either side, and the row stays 80 high. The `widgets` component now requires `ui` publicly, since its headers name `ui::Type`.
   The arrows of APP_ARCHITECTURE §2 are unchanged, `widgets` having depended on `ui` already.
-- **The heading's count line** — `layout::Quiet(parent, text, fit, role = kCaption)` (`agent_deck/deck_ui.h`) takes the role of the quiet words. The needs-you list passes `caption-regular` for "4 sessions" under `title`: 30 px semibold over 26 px regular, a step in size and in weight, the colour still `text-quiet`, the dark dither. `layout::TuckUnder(heading, line)` stands the line `spacing.xs` under the heading between their own boxes. It takes the two line boxes' leading back in the line's margin, so the tuck holds at any size. The Wi-Fi page's headings and the agent line under a request's or a question's tool take it too. The host test reads the font against `ui::Bitcount(26, 400)`, its line box and its place `[HOST]`.
+- **The heading's count line** — `layout::Quiet(parent, text, fit, role = kCaption)` (`agent_deck/deck_ui.h`) takes the role of the quiet words. The needs-you list passes `caption-regular` for "4 sessions" under `title`: 30 px semibold over 26 px regular, a step in size and in weight, the colour still `text-quiet`, the dark dither. The tuck, `layout::TuckUnder(heading, line)`, stands the line `spacing.pair-sm` under the heading between their own boxes, a label over its one line (DESIGN → Layout → Spacing; the person, 2026-11-28). It is `layout::StandUnder(over, line, gap)` at that gap, which takes the two line boxes' leading back in the line's margin, so the gap holds at any size. The Wi-Fi steps' head — `Step n of 3` over its title — is one group the same `pair-sm` apart, its line `spacing.pair-md` under the group; the startup screen's maker stands `spacing.xl` under the logo's group. The Wi-Fi page's headings and the agent line under a request's or a question's tool take it too. The host test reads the font against `ui::Bitcount(26, 400)`, its line box and its place `[HOST]`.
 
 ### 14.2 The small chip, the foot's icons and the link indicator
 
@@ -1265,17 +1229,16 @@ kit in places, and these are the places.
   `tests/host/deck_screens_lvgl_test.cpp` swipes the carousel sideways `[HOST]`.
 - **`widgets::ClaimPageSwipe(page, turn, user)`** — makes a screen's glass-wide page claim an up or down swipe begun anywhere on
   it: its heading, its empty room, a control (whose press the swipe cancels) or a band that pages itself, which keeps its own
-  swipe. `turn(dir, user)` turns what the screen pages: `widgets::TurnListView` on the Wi-Fi page, the needs-you list and the
-  hardware test's home, Buttons and buzzer and About (`SwipeTurnsList` in `hw_test.cpp`), the settings' `ShowPage`,
-  `widgets::TurnTextView` on the request and the question's own turn, each with `sound.at-end` past either end (DESIGN → Layout
-  → Paging; the person, 2026-11-26). The page has room to go (a 1 px child twice its height) and never moves: the swipe puts it
+  swipe. Its `turn(dir, user)` turns what the screen pages, with `sound.at-end` past either end (DESIGN → Layout → Paging;
+  the person, 2026-11-26). It is `widgets::TurnListView` on the Wi-Fi page and the needs-you list, the settings'
+  `ShowPage`, and `widgets::TurnTextView` on the request and the question's own turn. The page has room to go (a 1 px child twice its height) and never moves: the swipe puts it
   back under the finger, and a scroll no finger holds — LVGL's scroll-on-focus bringing a control past the page's foot into
-  view — is put back at once, before a frame is drawn. A sideways drag chains to the screen behind. `tests/host/swipe_lvgl_test.cpp`
-  drags a page from a button, both ways, and focuses a control below it; `tests/host/deck_screens_lvgl_test.cpp` turns the Wi-Fi
+  view — is put back at once, before a frame is drawn. A sideways drag chains to the screen behind. The host tests prove it: `tests/host/swipe_lvgl_test.cpp`
+  drags a page from a button, both ways, and focuses a control below it. The deck's own, `tests/host/deck_screens_lvgl_test.cpp`, turns the Wi-Fi
   page's facts from Back and its heading, the settings from their heading, a long request from Allow and its heading, a long
-  question from its heading, and hears the needs-you list's at-end cue from its heading; `tests/host/screen_audit_lvgl_test.cpp`
-  turns the hardware test's home, Buttons and buzzer and About from Back and back from the status bar, and fails the audit if a
-  list does not turn or Back is pressed `[HOST]`.
+  question from its heading, and hears the needs-you list's at-end cue from its heading. The audit, `tests/host/screen_audit_lvgl_test.cpp`,
+  turns the deck's screens that page and fails the audit if a
+  list does not turn `[HOST]`.
 
 ### 14.5 The holds, and what is not here
 
@@ -1393,10 +1356,10 @@ The lines of §14.6 keep a pass across a rebuild, stand still when covered and a
 The deck's screens stand the title, the words that take no ring and every card's box on the content's edges, 24 and 456 (the person,
 2026-11-26; DESIGN → Layout → Spacing).
 
-- **A row whose ring goes round it whole is a card** — `layout::CardFace(row)` (`agent_deck/deck_ui.h`) gives it the question cards' light dither and `rounded.lg`, its words `spacing.md` inside by its own padding, so its ring stands in the margin round a box, 8 px out, never on bare words. The settings' Time zone, `Network` / `Not joined` and Hardware test, the Wi-Fi page's networks to pick and the needs-you rows take it. The connected network is the network row's card look (§14.3), and the Wi-Fi page's facts take the face on each page's stop, the box round the page's facts, behind them, on the network card's edges.
-- **Words that take no ring stand on the edge with the title** — Sound's and Wi-Fi's names (the toggle takes the ring), Auto sleep's (the slider does), and Battery, a reading out of the walk: its value row gives up the edge it reserves and never draws (`FlushWords` in `agent_deck/settings_screen.cpp`), so its words stand at 24 and its value ends at 456.
+- **A row whose ring goes round it whole is a card** — `layout::CardFace(row)` (`agent_deck/deck_ui.h`) gives it the question cards' light dither and `rounded.lg`, its words `spacing.md` inside by its own padding, so its ring stands in the margin round a box, 8 px out, never on bare words. The settings' Time zone and `Network` / `Not joined`, the Wi-Fi page's networks to pick and the needs-you rows take it. The connected network is the network row's card look (§14.3), and the Wi-Fi page's facts take the face on each page's stop, the box round the page's facts, behind them, on the network card's edges.
+- **Words that stand on the edge with the title** — Sound's and Wi-Fi's names (the toggle takes the ring) and Auto sleep's (the slider does). Battery, a reading and a stop on page 2 alone, stands there too, its ring round its whole row. Its value row gives up the edge it reserves and never draws (`FlushWords` in `agent_deck/settings_screen.cpp`), so its words stand at 24 and its value ends at 456.
 - **The scroll indicator's lane** stands in the right margin, `spacing.scroll-x`, clear of the rows' right edge on both pages.
-- **The host test** reads, on page 1 and page 2, the x of each bare name, 24, and of each card and its words, 24 and 40, and that the lane stands right of the rows `[HOST]`. The kit's own rows are unchanged: the hardware test's rows keep their padding.
+- **The host test** reads, on page 1 and page 2, the x of each bare name, 24, and of each card and its words, 24 and 40, and that the lane stands right of the rows `[HOST]`. The kit's own rows keep their padding.
 
 ### 14.10 The stepped line standing in whole words
 

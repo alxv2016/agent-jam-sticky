@@ -1,5 +1,5 @@
 // A stand-in for ESP-IDF's esp_heap_caps.h, for the host tests: the router logs the internal heap on each push, and the
-// computer has none to report; the hardware test's screenshot copy and lvgl_display::InPsram take the computer's own heap.
+// computer has none to report; lvgl_display::InPsram takes the computer's own heap.
 #pragma once
 #include <cstddef>
 #include <cstdint>

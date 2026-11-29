@@ -608,7 +608,8 @@ void TestSplash()
     // Every part centred across the glass, in the order the logo, the line, the maker: 32 px between the line and the maker.
     const lv_area_t la = Area(line), ba = Area(by);
     Check(std::abs((la.x1 + la.x2) / 2 - kW / 2) <= 1 && std::abs((ba.x1 + ba.x2) / 2 - kW / 2) <= 1, "the line and the maker are centred on the glass");
-    Check(ba.y1 - (la.y2 + 1) == dt::kSpacingXl, "32 px between the line and the maker, by their own boxes");
+    Check((ba.y1 + lv_obj_get_style_pad_top(by, LV_PART_MAIN)) - (la.y2 + 1 - lv_obj_get_style_pad_bottom(line, LV_PART_MAIN)) == dt::kSpacingXl,
+          "32 px between the line and the maker, by their own font boxes: the maker a group of its own");
     lv_obj_t *logo = nullptr;
     for (lv_obj_t *c = lv_obj_get_parent(line); c != nullptr && logo == nullptr; c = nullptr) {
         for (uint32_t i = 0; i < lv_obj_get_child_count(c); ++i) {
@@ -1127,14 +1128,24 @@ void TestSound()
 
 // --- OK on Review, the list, the request -------------------------------------------------------------------------------------------------------
 
-// A line tight under its heading: spacing.xs between the two words' own boxes (layout::TuckUnder).
+// `gap` between two words' own font boxes, their line boxes' leading taken off (layout::StandUnder).
+void CheckGap(lv_obj_t *over, lv_obj_t *under, int32_t gap, const std::string &what)
+{
+    Check(over != nullptr && under != nullptr &&
+              (Y(under) + lv_obj_get_style_pad_top(under, LV_PART_MAIN)) -
+                      (Area(over).y2 + 1 - lv_obj_get_style_pad_bottom(over, LV_PART_MAIN)) ==
+                  gap,
+          what + " between their own boxes");
+}
+
+// A line under its heading: spacing.pair-sm between the two words' own boxes (layout::TuckUnder).
 void CheckTucked(lv_obj_t *heading, lv_obj_t *line, const std::string &what)
 {
     Check(heading != nullptr && line != nullptr &&
               (Y(line) + lv_obj_get_style_pad_top(line, LV_PART_MAIN)) -
                       (Area(heading).y2 + 1 - lv_obj_get_style_pad_bottom(heading, LV_PART_MAIN)) ==
-                  dt::kSpacingXs,
-          what + " tight under its heading: spacing.xs between their own boxes");
+                  dt::kSpacingPairSm,
+          what + " under its heading: spacing.pair-sm between their own boxes");
 }
 
 void TestRequestOpen()
@@ -1666,17 +1677,6 @@ void TestCovered()
 
 // --- The settings, the Wi-Fi page and standby (STICKY_AGENT_DECK §4.7–§4.9) ------------------------------------------------------------
 
-// The hardware test's home, which the settings' last row opens: a stand-in screen with a Back, since that feature is not linked here.
-std::unique_ptr<router::Screen> HardwareStub()
-{
-    return router::MakeScreen(
-        [](lv_obj_t *root, lv_group_t *, void *) {
-            ui::StyleScreen(root);
-            lv_obj_t *back = widgets::MakeButton(root, "Back", widgets::ButtonVariant::kOutline, 160);
-            lv_obj_add_event_cb(back, [](lv_event_t *) { router::Pop(); }, LV_EVENT_CLICKED, nullptr);
-        });
-}
-
 model::Wifi WifiRecord(model::WifiStage stage, const char *name = "Studio")
 {
     model::Wifi w;
@@ -1789,7 +1789,7 @@ void CheckOneLeftEdge(std::initializer_list<const char *> bare, std::initializer
 
 // The settings' controls one step finds and the next ones press.
 struct SettingsStops {
-    lv_obj_t *sound = nullptr, *wifi_row = nullptr, *net = nullptr, *zone = nullptr, *back = nullptr, *hardware = nullptr;
+    lv_obj_t *sound = nullptr, *wifi_row = nullptr, *net = nullptr, *zone = nullptr, *back = nullptr, *battery = nullptr;
     std::vector<lv_obj_t *> walk;
 };
 
@@ -1838,7 +1838,7 @@ SettingsStops TestSettingsPage()
     Check(Y(lv_obj_get_parent(Text("Auto sleep"))) - Area(zone).y2 - 1 == dt::kSpacingMd, "Auto sleep's name stands spacing.md under the Time zone card");
     Check(net != nullptr && lv_obj_get_height(net) == dt::kSpacingListRowHeight, "the network is the kit's 80 px row");
     CheckJoinedOnWhite(net, "the settings' joined network");
-    Check(ControlOf(battery_row) == nullptr, "the battery is a reading: no place in the walk");
+    Check(ControlOf(battery_row) != nullptr, "the battery is a reading with a stop of its own, so the walk reaches page 2");
     Check(Text("Fri 7 Nov  2:32 PM") != nullptr && Text("Back") != nullptr, "Back is a word");
     lv_obj_t *back = Button("Back");
     Check(back != nullptr && X(back) == dt::kSpacingEdge && Y(back) == L::kAnswersTop && lv_obj_get_width(back) == dt::kSpacingButtonBack,
@@ -1868,25 +1868,25 @@ void TestSettingsWalk(SettingsStops &st)
         lv_group_focus_next(s_group);
         walk.push_back(Focused());
     }
-    lv_obj_t *hardware = Button("Hardware test");
+    lv_obj_t *battery = ControlOf(Text("Battery"));
     Check(Area(walk[1]).y1 > Y(Text("Sound")) && Area(walk[1]).y1 < Y(Text("Wi-Fi")) && Area(walk[2]).y1 < Y(Text("Studio")),
           "the walk: Sound, the Invert screen switch, the Wi-Fi switch");
     Check(walk[3] == st.net && walk[4] == st.zone, "then the network and Time zone");
-    st.hardware = hardware;
-    Check(Area(walk[5]).y1 > Y(Text("Auto sleep")) && walk[6] == hardware && walk[7] == st.back, "then the slider, Hardware test and Back");
-    Check(hardware != nullptr && lv_obj_get_height(hardware) == dt::kSpacingListRowHeight && Is(Text("Hardware test"), ui::Type::kCaption),
-          "Hardware test is the kit's list row, its words caption");
+    st.battery = battery;
+    Check(Area(walk[5]).y1 > Y(Text("Auto sleep")) && walk[6] == battery && walk[7] == st.back, "then the slider, Battery and Back");
+    Check(battery != nullptr && battery != Text("Battery") && Is(Text("Battery"), ui::Type::kCaption),
+          "Battery is a stop of its own, the value row, its words caption");
     lv_group_focus_next(s_group);
     Check(Focused() == sound, "and wraps to Sound");
 }
 
-// The rows page, whole rows a page: page 1 from Sound to Auto sleep, page 2 from Wi-Fi to Hardware test.
+// The rows page, whole rows a page: page 1 from Sound to Auto sleep, page 2 from Wi-Fi to Battery, its one stop of its own.
 void TestSettingsPages(const SettingsStops &st)
 {
-    lv_obj_t *const sound = st.sound, *const hardware = st.hardware, *const wifi_row = st.wifi_row;
+    lv_obj_t *const sound = st.sound, *const battery = st.battery, *const wifi_row = st.wifi_row;
     Settle();
-    Check(!lv_obj_is_visible(hardware) && !lv_obj_is_visible(Text("Battery")) && lv_obj_is_visible(sound) && lv_obj_is_visible(st.walk[5]),
-          "page 1: Sound to Auto sleep, Battery and Hardware test on the next page");
+    Check(!lv_obj_is_visible(battery) && lv_obj_is_visible(sound) && lv_obj_is_visible(st.walk[5]),
+          "page 1: Sound to Auto sleep, Battery on the next page");
     lv_obj_t *lane_1 = nullptr;
     {
         lv_obj_t *lane = nullptr;  // the kit's scroll indicator: the one object `spacing.scroll-thumb` wide on the page
@@ -1902,24 +1902,24 @@ void TestSettingsPages(const SettingsStops &st)
     }
     CheckOneLeftEdge({"Sound", "Invert screen", "Wi-Fi", "Auto sleep"}, {"Studio", "Time zone"}, lane_1, st.net, "page 1");
     const int32_t wifi_on_page_1 = Y(wifi_row);
-    router::Ring(hardware);
+    router::Ring(battery);
     Settle();
-    Check(lv_obj_is_visible(hardware) && !lv_obj_is_visible(sound) && Y(wifi_row) < wifi_on_page_1,
-          "the walk to Hardware test turns to page 2: Wi-Fi at its top, Hardware test last");
-    Check(Area(hardware).y2 < L::kAnswersTop - dt::kSpacingMd, "Hardware test ends clear of Back's ring");
+    Check(lv_obj_is_visible(battery) && !lv_obj_is_visible(sound) && Y(wifi_row) < wifi_on_page_1,
+          "the walk to Battery turns to page 2: Wi-Fi at its top, Battery last");
+    Check(Area(battery).y2 < L::kAnswersTop - dt::kSpacingMd, "Battery ends clear of Back's ring");
     Dump("settings_page_2");
-    CheckOneLeftEdge({"Wi-Fi", "Auto sleep", "Battery"}, {"Studio", "Time zone", "Hardware test"}, lane_1, st.net, "page 2");
+    CheckOneLeftEdge({"Wi-Fi", "Auto sleep", "Battery"}, {"Studio", "Time zone"}, lane_1, st.net, "page 2");
     router::Ring(st.walk[5]);
     Settle();
-    Check(lv_obj_is_visible(hardware), "the slider stands on both pages: back to it, the page stays");
+    Check(lv_obj_is_visible(battery), "the slider stands on both pages: back to it, the page stays");
     router::Ring(st.walk[1]);
     Settle();
-    Check(!lv_obj_is_visible(hardware) && Y(wifi_row) == wifi_on_page_1, "back to Invert screen is page 1, where it stands alone with Sound");
-    router::Ring(hardware);
+    Check(!lv_obj_is_visible(battery) && Y(wifi_row) == wifi_on_page_1, "back to Invert screen is page 1, where it stands alone with Sound");
+    router::Ring(battery);
     Settle();
     router::Ring(sound);
     Settle();
-    Check(!lv_obj_is_visible(hardware) && Y(wifi_row) == wifi_on_page_1, "back to Sound is page 1 again");
+    Check(!lv_obj_is_visible(battery) && Y(wifi_row) == wifi_on_page_1, "back to Sound is page 1 again");
 }
 
 // The settings' own: Sound flips the model's setting the foot shares; Invert screen turns the glass; the Wi-Fi switch tells the link.
@@ -1946,7 +1946,7 @@ void TestSettingsOwn(SettingsStops &st)
     PressOn(wifi_toggle);
     Check(!model::WifiOn() && s_asked.ask == model::WifiAsk::kSwitch && s_asked.arg == 0, "the Wi-Fi switch off turns the setting off and tells the link");
     Settle();
-    Check(!lv_obj_is_visible(Button("Hardware test")) && lv_obj_is_visible(Text("Sound")),
+    Check(!lv_obj_is_visible(Text("Battery")) && lv_obj_is_visible(Text("Sound")),
           "the page built again from page 1 stays on page 1: the old rows' refocus turns no page");
     Check(Text("Wi-Fi off") != nullptr && Text("Studio") == nullptr, "the network row says Wi-Fi off, greyed, never hidden");
     Check(lv_obj_has_state(lv_obj_get_parent(Text("Wi-Fi off")), LV_STATE_DISABLED), "the row is disabled: out of reach, never hidden");
@@ -2036,7 +2036,7 @@ void TestSettingsSheetAndRows(const SettingsStops &st)
     TestSettingsLeaves();
 }
 
-// The network opens the Wi-Fi page, the hardware test its home in the settings' place, and the settings open again from home's foot.
+// The network opens the Wi-Fi page, and the settings open again from home's foot.
 void TestSettingsLeaves()
 {
     // The network opens the Wi-Fi page; Back from it returns here, on the row.
@@ -2046,18 +2046,13 @@ void TestSettingsLeaves()
     Settle();
     Check(router::Depth() == 2 && Focused() == ControlOf(Text("Studio")), "Back from it is the settings, on the network row");
 
-    // Hardware test: its home in the settings' place — home, the hardware test, Display and one of Display's pages fit in four.
-    PressOn(Button("Hardware test"));
+    // OK on Battery does nothing: a reading, no page.
+    PressOn(ControlOf(Text("Battery")));
     Settle();
-    Check(router::Depth() == 2 && Text("Sound") == nullptr && lv_obj_get_child_count(lv_screen_active()) > 0,
-          "Hardware test opens hw.home in the settings' place");
-    Check(router::PushRoute("hw.display") == ESP_OK && router::PushRoute("hw.display.grays") == ESP_OK && router::Depth() == 4,
-          "and Display's own pages open from it: the fourth screen, the stack's depth");
-    router::Pop();
-    router::Pop();
+    Check(router::Depth() == 2 && Text("Sound") != nullptr, "OK on Battery opens nothing");
     router::Pop();
     Settle();
-    Check(router::Depth() == 1, "Back from the hardware test's home is the deck's home");
+    Check(router::Depth() == 1, "Back from the settings is the deck's home");
     PressOn(home::Look().settings);
     Settle();
     Check(router::Depth() == 2 && Text("Sound") != nullptr, "and the settings open again from its foot");
@@ -2219,7 +2214,7 @@ void TestWifiJoining()
     Settle();
     Dump("wifi_joining");
     Check(Text("Step 2 of 3") != nullptr && Text("Joining Studio") != nullptr && Text("This takes a few seconds.") != nullptr, "joining: step 2 of 3");
-    CheckCentred(Text("Step 2 of 3"), Text("This takes a few seconds."), "joining");
+    CheckCentred(Text("This takes a few seconds."), nullptr, "joining");
     lv_obj_t *cancel = Button("Cancel");
     Check(cancel != nullptr && Focused() == cancel && std::abs(X(cancel) + lv_obj_get_width(cancel) / 2 - kW / 2) <= 1 && Y(cancel) == L::kAnswersTop,
           "Cancel centred at 704, focused");
@@ -2239,7 +2234,7 @@ void TestWifiJoining()
     Settle();
     Dump("wifi_pairing");
     Check(Text("Step 3 of 3") != nullptr && Text("Pairing bridge") != nullptr && Text("Your Mac keeps the pairing.") != nullptr, "pairing: step 3 of 3");
-    CheckCentred(Text("Step 3 of 3"), Text("Your Mac keeps the pairing."), "pairing");
+    CheckCentred(Text("Your Mac keeps the pairing."), nullptr, "pairing");
     Check(Focused() == Button("Cancel") && Y(Button("Cancel")) == L::kAnswersTop, "Cancel at 704, focused");
     s_asked = {};
     Check(router::Escape() && s_asked.ask == model::WifiAsk::kCancel && router::Depth() == 2, "holding OK cancels the pairing, it does not leave");
@@ -2271,6 +2266,8 @@ void TestWifiOff()
     Settle();
     Check(Text("Wi-Fi off") != nullptr && Text("Turn Wi-Fi on in Settings to connect.") != nullptr, "Wi-Fi off: the page says so");
     Check(lv_obj_has_state(Button("Connect"), LV_STATE_DISABLED) && Focused() == Button("Back"), "Connect is disabled, Back has the focus");
+    Check(widgets::DisabledReason(Button("Connect")) == Text("Turn Wi-Fi on in Settings to connect."),
+          "and the status's line is linked as what says why");
     model::SetWifiOn(true);
     Settle();
     lv_obj_send_event(Button("Back"), LV_EVENT_CLICKED, nullptr);
@@ -2342,6 +2339,8 @@ void TestWifiAsking()
           "step 1 of 3: check your Mac");
     lv_obj_t *line = Text("Type your Mac password into its prompt.");
     Check(Area(line).x2 <= kW - dt::kSpacingEdge, "its line wraps inside the margin");
+    CheckGap(Text("Step 1 of 3"), Text("Check your Mac"), dt::kSpacingPairSm, "the step over its title, pair-sm");
+    CheckGap(Text("Check your Mac"), line, dt::kSpacingPairMd, "the title over its wrapped line, pair-md");
     Check(Focused() == Button("Cancel"), "Cancel centred, focused");
     s_asked = {};
     Check(router::Escape() && s_asked.ask == model::WifiAsk::kCancel && router::Depth() == 2, "holding OK cancels it");
@@ -2477,39 +2476,42 @@ void TestSwipeSettings()
     lv_obj_t *sound = lv_group_get_obj_by_index(s_group, 0);        // the walk: Sound's toggle, Invert screen's, Wi-Fi's, …
     lv_obj_t *invert = lv_group_get_obj_by_index(s_group, 1);
     lv_obj_t *wifi_toggle = lv_group_get_obj_by_index(s_group, 2);
-    lv_obj_t *hardware = ControlOf(Text("Hardware test"));
+    lv_obj_t *battery = ControlOf(Text("Battery"));
     router::Ring(sound);
     Settle();
     lv_obj_t *page = lv_obj_get_child(lv_screen_active(), 0);
     const int settings_y = Y(Text("Settings")) + dt::kSpacingMd;
     Swipe(240, settings_y + 2 * dt::kTouchSwipeDistance, 240, settings_y);
-    Check(lv_obj_is_visible(hardware) && !lv_obj_is_visible(Text("Sound")), "settings: a swipe up begun on the heading turns to the second page");
+    Check(lv_obj_is_visible(battery) && !lv_obj_is_visible(Text("Sound")), "settings: a swipe up begun on the heading turns to the second page");
     Check(Focused() == wifi_toggle, "the focus leaves Sound, which the page hides, for Wi-Fi's toggle, the new page's first stop");
     Check(lv_obj_get_scroll_y(page) == 0, "and the page did not move with the focus the turn moved");
     Swipe(240, settings_y, 240, settings_y + 2 * dt::kTouchSwipeDistance);
-    Check(!lv_obj_is_visible(hardware) && lv_obj_is_visible(Text("Sound")), "a swipe down turns back to the first");
+    Check(!lv_obj_is_visible(battery) && lv_obj_is_visible(Text("Sound")), "a swipe down turns back to the first");
     Check(Focused() == wifi_toggle, "Wi-Fi's toggle stands on both pages, so the focus stays");
     s_at_ends = 0;
     Swipe(240, settings_y, 240, settings_y + 2 * dt::kTouchSwipeDistance);
-    Check(!lv_obj_is_visible(hardware) && s_at_ends == 1, "a swipe down on the first page turns nothing, and the at-end cue says so");
+    Check(!lv_obj_is_visible(battery) && s_at_ends == 1, "a swipe down on the first page turns nothing, and the at-end cue says so");
     router::Ring(invert);
     Settle();
     Swipe(240, settings_y + 2 * dt::kTouchSwipeDistance, 240, settings_y);
-    Check(lv_obj_is_visible(hardware) && Focused() == wifi_toggle, "a swipe up from Invert screen, which page 2 hides, rings Wi-Fi's toggle");
+    Check(lv_obj_is_visible(battery) && Focused() == wifi_toggle, "a swipe up from Invert screen, which page 2 hides, rings Wi-Fi's toggle");
+    s_at_ends = 0;
+    Swipe(240, settings_y + 2 * dt::kTouchSwipeDistance, 240, settings_y);
+    Check(lv_obj_is_visible(battery) && s_at_ends == 1, "a swipe up on the last page turns nothing, and the at-end cue says so");
     Swipe(240, settings_y, 240, settings_y + 2 * dt::kTouchSwipeDistance);
     lv_obj_t *slider = lv_group_get_obj_by_index(s_group, 5);
     router::Ring(slider);
     Settle();
     Swipe(240, settings_y + 2 * dt::kTouchSwipeDistance, 240, settings_y);
-    Check(lv_obj_is_visible(hardware) && Focused() == slider && Ringed(slider), "the slider stands on both pages: a swipe up keeps its ring");
+    Check(lv_obj_is_visible(battery) && Focused() == slider && Ringed(slider), "the slider stands on both pages: a swipe up keeps its ring");
     Swipe(240, settings_y, 240, settings_y + 2 * dt::kTouchSwipeDistance);
-    Check(!lv_obj_is_visible(hardware) && Focused() == slider, "and a swipe down keeps it too");
-    router::Ring(hardware);  // the walk to a stop on the hidden page: LVGL scrolls to it, and the page puts itself back
+    Check(!lv_obj_is_visible(battery) && Focused() == slider, "and a swipe down keeps it too");
+    router::Ring(battery);  // the walk to a stop on the hidden page: LVGL scrolls to it, and the page puts itself back
     Settle();
-    Check(lv_obj_is_visible(hardware) && lv_obj_get_scroll_y(page) == 0, "the walk turns the page and the page itself never scrolls");
+    Check(lv_obj_is_visible(battery) && lv_obj_get_scroll_y(page) == 0, "the walk turns the page and the page itself never scrolls");
     Swipe(240, settings_y, 240, settings_y + 2 * dt::kTouchSwipeDistance);
-    Check(!lv_obj_is_visible(hardware) && Focused() == sound && lv_obj_get_scroll_y(page) == 0,
-          "a swipe down from Hardware test, which the first page hides, turns back with the focus on Sound, the page unmoved");
+    Check(!lv_obj_is_visible(battery) && Focused() == sound && lv_obj_get_scroll_y(page) == 0,
+          "a swipe down from Battery, which the first page hides, turns back with the focus on Sound, the page unmoved");
     Home();
 }
 
@@ -3847,45 +3849,6 @@ void TestKeptInvert()
     Advance(1100);
 }
 
-// Without the hardware test the rows still run past Back's ring: page 2 runs from Wi-Fi to Battery, and the walk and the swipe still
-// turn it. Run before the hardware test's routes are stood in for.
-void TestSettingsNoHardware()
-{
-    std::printf("the settings without the hardware test\n");
-    SettingsState();
-    Home();
-    Settle();
-    lv_obj_send_event(home::Look().settings, LV_EVENT_CLICKED, nullptr);
-    Settle();
-    lv_obj_t *invert = lv_group_get_obj_by_index(s_group, 1);
-    lv_obj_t *wifi_toggle = lv_group_get_obj_by_index(s_group, 2);
-    Check(Text("Hardware test") == nullptr && Text("Battery") != nullptr && !lv_obj_is_visible(Text("Battery")),
-          "no Hardware test row, and Battery on page 2: the rows still run past Back");
-    router::Ring(invert);
-    Settle();
-    const int settings_y = Y(Text("Settings")) + dt::kSpacingMd;
-    Swipe(240, settings_y + 2 * dt::kTouchSwipeDistance, 240, settings_y);
-    Check(lv_obj_is_visible(Text("Battery")) && !lv_obj_is_visible(Text("Sound")) && Focused() == wifi_toggle,
-          "a swipe up shows page 2, Wi-Fi to Battery, and the ring leaves Invert screen for Wi-Fi's toggle");
-    Check(Area(Text("Battery")).y2 < L::kAnswersTop - dt::kSpacingMd, "Battery ends clear of Back's ring");
-    s_at_ends = 0;
-    Swipe(240, settings_y + 2 * dt::kTouchSwipeDistance, 240, settings_y);
-    Check(s_at_ends == 1 && lv_obj_is_visible(Text("Battery")), "past the last page nothing turns, and the at-end cue says so");
-    router::Ring(invert);
-    Settle();
-    Check(!lv_obj_is_visible(Text("Battery")) && lv_obj_is_visible(Text("Sound")), "the walk back to Invert screen shows page 1");
-    Home();
-}
-
-// The hardware test's home and Display's routes, stood in for from here: the deck reaches them by id alone.
-void StandInHardware()
-{
-    static constexpr router::Route kHardware[] = {{"hw.home", router::NoParam<HardwareStub>},
-                                                  {"hw.display", router::NoParam<HardwareStub>},
-                                                  {"hw.display.grays", router::NoParam<HardwareStub>}};
-    router::AddRoutes({kHardware, sizeof(kHardware) / sizeof(kHardware[0])});
-}
-
 }  // namespace
 
 int main()
@@ -3918,8 +3881,6 @@ int main()
     TestClosed();
     TestCovered();
     TestStageOutlivesItsMascot();
-    TestSettingsNoHardware();
-    StandInHardware();
     TestSettings();
     TestSettingsInvertedOff();
     TestSettingsPairingRow();

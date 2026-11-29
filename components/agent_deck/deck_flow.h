@@ -14,11 +14,9 @@ inline constexpr const char *kRouteWaiting = "deck.waiting";    // the needs-you
 inline constexpr const char *kRouteRequest = "deck.request";    // a permission request: param "<id>" or "<id>/list"
 inline constexpr const char *kRouteQuestion = "deck.question";  // a question: the same param
 inline constexpr const char *kRouteClosed = "deck.closed";      // a request closed elsewhere: param "answered" or "timed-out"
-// The Wi-Fi page and the settings: the foot's icons open them, the settings' network row opens the Wi-Fi page and its Hardware test row opens
-// the hardware test's home.
+// The Wi-Fi page and the settings: the foot's icons open them, and the settings' network row opens the Wi-Fi page.
 inline constexpr const char *kRouteWifi = "deck.wifi";
 inline constexpr const char *kRouteSettings = "deck.settings";
-inline constexpr const char *kRouteHardware = "hw.home";  // the hardware test's own route, registered by that feature
 
 // The param of a request's route: its id, and `/list` when it was opened from the needs-you list.
 void ParamFor(char *out, unsigned size, uint32_t id, bool from_list);

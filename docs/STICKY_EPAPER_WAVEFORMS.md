@@ -11,7 +11,7 @@ scan engine in `components/lvgl_display/display.cpp`, and the controller's detec
 `components/board/board_display.cpp`. The controllers' datasheets and Seeed's reference driver are the sources of
 their command sequences. Related: [STICKY_HARDWARE_SPECS §4.5](STICKY_HARDWARE_SPECS.md#45-display-controllers) holds
 the two controllers' facts, which this doc does not restate. [STICKY_DESIGN_TOKENS §5](STICKY_DESIGN_TOKENS.md#5-refresh-and-feedback)
-holds the refresh rules the screens' design depends on. The steps for flashing, the boot check and the benchmark on the
+holds the refresh rules the screens' design depends on. The steps for flashing, the boot check and the refresh log on the
 board are in the `build-run-test` skill ([.agents/skills/build-run-test/SKILL.md](../.agents/skills/build-run-test/SKILL.md)).
 
 **Stability.** Code comments cite this doc's `§n`. Do not renumber; add new material under the next free number.
@@ -22,7 +22,7 @@ board are in the `build-run-test` skill ([.agents/skills/build-run-test/SKILL.md
 | `[SRC]` | From Seeed's reference driver for the Sticky (`Seeed-Projects/sticky-esp-idf-peripherals` at `4b7f9a1`), whose sequences our drivers follow command for command |
 | `[INK]` | From InkBoy (`github.com/kuslota/InkBoy`), whose scan method our SSD1677 scans adapt |
 | `[FW]` | Proven by our firmware running on the board |
-| `[MEAS]` | Measured on the board on 2026-11-19 with firmware `agent_jam_sticky` 0.1.0 (commit `4d6da5c` and the working tree), ESP-IDF v6.1 and LVGL 9.5.0 unless a table's note names v6.1.1 and LVGL 9.6.0 for its animation column, on USB power at room temperature — the SHT40 inside 15–35 °C; the benchmark is `hw_test`'s, the median of 30 partial frames per preset |
+| `[MEAS]` | Measured on the board on 2026-11-19 with firmware `agent_jam_sticky` 0.1.0 (commit `4d6da5c` and the working tree), ESP-IDF v6.1 and LVGL 9.5.0 unless a table's note names v6.1.1 and LVGL 9.6.0 for its animation column, on USB power at room temperature — the SHT40 inside 15–35 °C; the figures are the median of 30 partial frames per preset of that commit's refresh benchmark, a black bar growing and shrinking on a white track, which the firmware no longer carries. A figure is repeated from each refresh's own log line, `<kind> refresh: <n> ms — render …, pack …` (`components/lvgl_display/display.cpp`): `key` presses for single partials, the mascot's moves on the `mock` day for frames in motion |
 | `[SEEN]` | Seen on the glass by the person, on the same day and build as `[MEAS]`, or on the date its line gives |
 | `[D]` | Derived from the cited values, not measured |
 | `[?]` | Unverified — tracked in Open items |
@@ -140,7 +140,7 @@ scans use.**
 - **A partial streams only the box of changed pixels, through the partial window** — `0x83` (PTLW) sets the box and
   partial mode, a full or grey refresh turns partial mode off, and a reset clears it. Source addresses run right to
   left, as the rows stream. The gates still scan the whole glass, so the drive takes as long and only the upload
-  shrinks: 4–8 ms against 39 for the benchmark's bar `[DS]` `[MEAS]`. Partial mode drives the box alone, so the
+  shrinks: 4–8 ms against 39 for the measured bar `[DS]` `[MEAS]`. Partial mode drives the box alone, so the
   memory outside it never shows — the window drew cleanly on the glass `[SEEN]`.
 - **The frame goes out as two bits a pixel, each row right to left** — the controller does not mirror X; full is the
   frame widened (white `11`, black `00`), partial is old and new interleaved, grey is the four levels `[SRC]`.
@@ -234,11 +234,10 @@ Where it lives: `components/lvgl_display/display.cpp`.
 | SSD1677 | Scan 3 x 10 | Scans of 3 frames, a budget of 10 — no ghost the person saw under fast input, but too much ghosting over a day's use `[SEEN]` | No |
 | SSD1677 | Scan 4 x 10 | Scans of 4 frames, a budget of 10 | |
 
-- **A preset is chosen on the board** — the Display screen's Speed button, or `speed <n>` on the console `[FW]`.
-- **The hardware test's mascot page keeps the person's preset on a V1.0** — by default the kept waveform, so the moves
-  run at about 1.84 frames a second (§4.2). Every faster drive tried left the moves' ghost on the mascot's dithered
-  body (§6); the person chose the default over them on the glass, 2026-11-25 `[SEEN]`
-  (`components/hw_test/mascot_page.cpp`).
+- **A preset is chosen on the board** — `speed <n>` on the console `[FW]`.
+- **The mascot's moves run on the kept waveform on a V1.0** — by default, so the moves run at about 1.84 frames a
+  second (§4.2). Every faster drive tried left the moves' ghost on the mascot's dithered body (§6); the person chose
+  the default over them on the glass, 2026-11-25 `[SEEN]`.
 - **Each driver refuses a value off its allow-list** — the SSD2677's frame rate `0x02`–`0x05` or `0x08`; the SSD1677's
   scans 1–8 frames and a budget of 2–15 `[FW]`.
 
@@ -248,7 +247,7 @@ Where it lives: `kTunings2677`, `kTunings1677` in `components/lvgl_display/displ
 
 ## 4. Measurements
 
-**Times are per refresh, from the call to the panel's return, and per frame of the benchmark's animation — a black bar
+**Times are per refresh, from the call to the panel's return, and per frame of a measured animation — a black bar
 growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 
 ### 4.1 The V2.0 board (SSD2677)
@@ -351,12 +350,12 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
   is a dither of lone pixels. A short drive likely switches them less fully than the bar's solid black `[?]`. On a
   V1.0 the print stays under scans up to 4 x 15. It stays under clumped dithers and a shaken pass at 3.3–4.4 fps. A
   clean-up at each pause clears it only at rest. Solid greys clear it but lose the hands. All seen 2026-11-25
-  `[SEEN]` → the mascot page keeps the kept waveform, 1.84 fps (§3.5). None of those drives is in the firmware.
+  `[SEEN]` → the mascot keeps the kept waveform, 1.84 fps (§3.5). None of those drives is in the firmware.
 - **After hours of one move, the mascot's body keeps a print of a pose through full refreshes and a power-off, on both
   boards** → its dither's pixels retain the pose `[SEEN]`; on the V2.0, 85 Hz's shorter partial drove them → the waveform's own
   rate is the V2.0's default (§3.5); each full refresh shifts the dither's phase, so no pixel is
   always a lone one, and the moving mascot drifts a pixel with it (STICKY_DESIGN_TOKENS §4.1); `clean [n]`, or
-  `clean [n] dither` on the console (`hw_test.cpp`). Not the temperature: 27.7 °C, the OTP's 25 °C partial (§2).
+  `clean [n] dither` on the console (`bench_console.cpp`). Not the temperature: 27.7 °C, the OTP's 25 °C partial (§2).
 - **The board's screenshot is clean but the glass is not** → `tests/bench/screenshot.py` sends the frame the firmware
   asked for, not the ink → judge the glass by eye or photograph `[FW]`.
 
@@ -372,10 +371,10 @@ growing and shrinking by 36 px a frame on a white track** `[MEAS]`.
 | Whether the SSD2677's glass needs `0x62`, `0xE7`, `0xE9` and `0xE0`'s bit 4 — none changes a refresh's time (§4.1) | Open | A build without each on a V2.0 board, the full and partial refreshes judged on the glass |
 | What each of the SSD2677's OTP temperature bands holds — `0x92` (ROTP) reads its 6144 bytes, the same twice over, in a layout no public document gives `[MEAS]` | Open | The module's spec from Seeed, to read the dump by |
 | The SSD2677's idle current with its supply left on between refreshes, against a standby — the battery cost of keeping black from fading (§3.1) | Deferred — until the application is complete (the person's choice) | The fuel gauge's current read on battery, idle on a V2.0 running the application, powered and in standby |
-| The SSD2677 at 65 Hz on our driver — measured slower than its own rate on Seeed's driver (§4.1) | Open | The benchmark with a 65 Hz preset on a V2.0 board |
-| Whether a forced hotter slot changes the SSD2677's partial on our driver — no change on Seeed's driver (§4.1) | Open | The benchmark with a forced 35 °C and 50 °C partial slot on a V2.0 board |
+| The SSD2677 at 65 Hz on our driver — measured slower than its own rate on Seeed's driver (§4.1) | Open | A run at a 65 Hz preset (`speed <n>`), read from the refresh log, on a V2.0 board |
+| Whether a forced hotter slot changes the SSD2677's partial on our driver — no change on Seeed's driver (§4.1) | Open | A run with a forced 35 °C and 50 °C partial slot, read from the refresh log, on a V2.0 board |
 | Ghosting after many scan frames before the full refresh at 150 | Open | A long animation on a V1.0 board, then the glass checked before the full refresh |
-| Scans 2 x 12 at 124 ms a frame in one benchmark on LVGL 9.6.0, against the 85 ms of §4.2 — scans 3 x 10 gave 107 and 108 ms in two runs `[MEAS]` | Open | The benchmark run three times on a V1.0 board at room temperature |
+| Scans 2 x 12 at 124 ms a frame in one run on LVGL 9.6.0, against the 85 ms of §4.2 — scans 3 x 10 gave 107 and 108 ms in two runs `[MEAS]` | Open | Three runs of the mascot's moves on the `mock` day on a V1.0 board at room temperature, read from the refresh log |
 | The scans below 15 °C and above 35 °C — the window is a guess, not a measurement | Open | The scans judged on the glass in the cold and the heat |
 | Whether any clean clears the print hours of one move left (§6) — on the V2.0 at 27.7 °C, 10 black and white cycles made it fainter and 40 more changed nothing; with the dither's phase shift and `clean 10 dither` it is "very very faint", and 28 more dither cycles over all four phases "help but very little" (the person, 2026-11-27); on both boards the print fades in on the off frame's still mascot as soon as the board is off, with no working move that day, and the next start's full refresh hides it (the person, 2026-11-28, photographed) `[SEEN]` | Open | The dither clean judged on the V2.0, both run on the V1.0, and the print looked at after days off |
 | Whether the waveform's own rate (now the V2.0's default, §3.5) keeps a print from forming over a day of live data — the person, minutes after `speed 0`: "this seems to fix the issue" | Open | A day of live data on the V2.0, the log's °C and phase beside it |

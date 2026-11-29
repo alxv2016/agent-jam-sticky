@@ -58,7 +58,7 @@ uint8_t s_buffer[kW * kH];
 uint32_t s_ms = 1000;
 constexpr uint32_t kFrameMs = 460;  // a partial refresh's frame on the V2.0 (STICKY_EPAPER_WAVEFORMS §4.1)
 constexpr int32_t kStageTop = dt::kSpacingStatusBar + dt::kSpacingMd;
-constexpr int32_t kStageHeight = 15 * dt::kSpacingMascotCell;  // mascot_page.cpp's stage
+constexpr int32_t kStageHeight = 15 * dt::kSpacingMascotCell;  // this test's own stage band, 15 cells high
 
 void Flush(lv_display_t *display, const lv_area_t *, uint8_t *) { lv_display_flush_ready(display); }
 uint32_t Ticks() { return s_ms; }
@@ -185,7 +185,7 @@ const Act kActs[] = {
     {"skip trip", MascotMove::kSkipTrip},  {"idle in place", MascotMove::kIdleInPlace},
 };
 
-// A mascot where mascot_page.cpp stands it, on the whole glass: the page's stage band (kStageTop, kStageHeight) cuts off
+// A mascot at the page centre (mascot.h kMascotPage*), on the whole glass: this test's stage band (kStageTop, kStageHeight) cuts off
 // whatever the moves draw past it, so the reach is measured here, uncut, against the band.
 widgets::Mascot StageMascot(lv_obj_t *screen)
 {

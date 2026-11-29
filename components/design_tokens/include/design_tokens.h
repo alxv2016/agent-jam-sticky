@@ -345,6 +345,7 @@ inline constexpr SoundNote kSoundMascotThink[] = {{SoundWave::kTriangle, 0, 0, 7
 // A value changed alone that breaks one of these fails the build, not the glass.
 
 inline constexpr int16_t kFocusRingReach = kSpacingFocusOffset + kSpacingStrokeFocus;  // how far a focus ring stands out: 8
+inline constexpr int16_t kEditRingReach = kSpacingFocusOffset + kSpacingStrokeEdit;  // how far the ring of a control open for editing stands out: 10
 static_assert(kSpacingItem >= 2 * kFocusRingReach, "two neighbours' rings never touch: the item gap holds both reaches");
 static_assert((kSpacingFooter - kSpacingTarget) / 2 >= kFocusRingReach, "the footer holds its buttons' rings");
 static_assert(kSpacingListRowHeight >= kSpacingTarget, "a list row is at least one target tall");

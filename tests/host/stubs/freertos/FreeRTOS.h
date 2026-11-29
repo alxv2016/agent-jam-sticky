@@ -1,4 +1,4 @@
-// A stand-in for FreeRTOS.h, for the host tests: the types and macros the hardware test names; no scheduler.
+// A stand-in for FreeRTOS.h, for the host tests: the types and macros the firmware names; no scheduler.
 #pragma once
 #include <cstdint>
 typedef uint32_t TickType_t;

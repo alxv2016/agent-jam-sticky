@@ -1,8 +1,13 @@
-// The screen audit: every hardware-test screen, home, the status line, the UI kit page (a view per whole-section page) and the kit's
-// overlays, built by the firmware's own code (components/hw_test/hw_test.cpp, included below) on LVGL's real renderer with the
-// real Bitcount fonts and widgets, 480 x 800, each pixel read as the glass reads it (`OneBitWhite`). It walks each view's object
-// tree and measures what a reviewer otherwise judges by eye — the ui-designer judge's measured proxies (plan: a proxy outside
-// its range caps its quality dimension):
+// The screen audit: every screen of the agent deck — the app's real screens, built by its own code (components/agent_deck, linked
+// below, its routes registered and home claimed by agent_deck::Install) on LVGL's real renderer with the real Bitcount fonts and
+// widgets, 480 x 800, each pixel read as the glass reads it (`OneBitWhite`). Home's states: the startup screen, the carousel's
+// overview and an agent's page — a session, a sub-agent, one that needs you with its Review — and standby. The routes
+// (agent_deck/deck_flow.h): the needs-you list, a request, a question, the closed-request page answered and timed out, the
+// settings, and the Wi-Fi page in each of its stages; a request closed elsewhere, its stacked status block in place of the request;
+// the overlays — the time zone's select sheet and the Wi-Fi page's Forget dialog. A paged screen is a view a page, turned by a
+// swipe as a person turns it (STICKY_AGENT_DECK §4). The deck stands on the records a test sets, as the bridge would send them
+// (tests/host/deck_screens_lvgl_test.cpp does the same). It walks each view's object tree and measures what a reviewer otherwise
+// judges by eye — the ui-designer judge's measured proxies (plan: a proxy outside its range caps its quality dimension):
 //   hierarchy    distinct type sizes on a view (at most 3, TYPOGRAPHY §17.1); each text pair's size ratio (1.0–1.5: the
 //                1.0–1.17 of TYPOGRAPHY §17.1 is out of reach on a pixel font, whose smallest step here is 30/20, TYPOGRAPHY
 //                §17.3) and weight order (the secondary never heavier, and at most 400 lighter: body 400 under label 700), and
@@ -25,15 +30,19 @@
 //   medium       the share of the glass a ring move changes, at most kScanMaxChanged's 15 % (STICKY_DESIGN_TOKENS §5)
 // It writes .cache/harness/proxies/ui-designer.json, a PNG of each view to build/host/audit/ and of each ringed stop to
 // build/host/audit/rings/ (screen__stop_name.png, for cmp after a refactor). For the ux-designer judge it walks the routes
-// the controls push from Home, and writes the screens opened and the presses to reach each (at most 3 deep) to
+// the controls push from home's overview — each control pressed as OK presses it, and the screen it opened known by the deck's own
+// callbacks on it — and writes the screens opened and the presses to reach each (at most 3 deep) to
 // .cache/harness/proxies/ux-designer.json. Every metric names the screens it measured ("screens"), so the wrapper,
 // .agents/skills/ui-designer/scripts/screen_audit.py, keeps for a review only the screens the change touched; the program
 // itself always measures the whole product ("scope": "product"). Before the screens it measures a fixture — two cards, a
 // label over a caption at two known font-box gaps, a ring a box cuts 8 px at the bottom, and a disabled button whose
-// reason stands 500 px above it, linked and not — and stops if a font box, an ink gap, a ring or a reason reads wrong.
-// Otherwise it reports and never fails: it exits non-zero only when it cannot run or the fixture misreads. The wrapper
-// builds it alone.
-// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/hw_test/mascot_page.cpp components/hw_test/sound_ab.cpp components/mascot_voice/mascot_voice.cpp components/chiptune/chiptune.cpp components/power_leave/power_leave.cpp
+// reason stands 500 px above it, linked and not, and a padding's room held by a picture, words or nothing (CheckRoomFixture) — and
+// stops if a font box, an ink gap, a ring, a reason or a padding's exemption reads wrong; and it
+// checks that a swipe begun anywhere on the deck's paged lists — the settings' rows, the Wi-Fi page's facts — turns them both ways
+// and presses nothing, and that the needs-you list, which never pages, answers it with the at-end cue.
+// Otherwise it reports and never fails: it exits non-zero only when it cannot run, the fixture misreads or a swipe check fails.
+// The wrapper builds it alone.
+// host-sources: components/ui/ui.cpp components/ui/line_box.cpp components/ui/fonts/bitcount/*.c components/widgets/marks/marks.c components/widgets/src/*.cpp components/widgets/src/internal/*.cpp components/router/router.cpp components/router/overlays.cpp components/router/focus.cpp components/router/touch.cpp components/router/routes.cpp components/router/screen.cpp components/router/status.cpp components/app_hooks/app_hooks.cpp components/app_shell/screen_home.cpp components/mascot_voice/mascot_voice.cpp components/agent_deck/*.cpp components/agent_deck/logo.c tests/host/stubs/wifi_station_fake.cpp tests/host/stubs/net_server_fake.cpp managed_components/espressif__cjson/cJSON/cJSON.c
 // Build and run: bash tests/host/run.sh screen_audit
 
 #include <algorithm>
@@ -51,98 +60,41 @@
 #include <sys/stat.h>
 #include <vector>
 
-#include "board.h"
+#include "app_hooks.h"
+#include "design_tokens.h"
+#include "devices.h"
 #include "esp_err.h"
+#include "lvgl.h"
+#include "lvgl_display.h"
+#include "power_leave.h"
+#include "router/router.h"
 #include "ui.h"
-#include "src/core/lv_obj_draw_private.h"  // lv_obj_get_ext_draw_size: how far a container lets its children draw
-
-// The board calls the hardware test makes, as the real board.h declares them; the stand-in board.h has only the display type.
-namespace board {
-esp_err_t SetChargingEnabled(bool enabled);
-bool ChargingEnabled();
-bool ChargeStatusLow();
-int PowerInputMillivolts();
-bool UsbPresent();
-esp_err_t EnterDeepSleep(bool keep_panel_powered);
-esp_err_t PowerOff();
-}  // namespace board
-
-// The firmware's hardware test, as it is: its screens, its routes and its home's rows (`hw.home`).
-// uart_line drives UART0 on the board; here there is no cable, so the console never starts.
 #include "uart_line/uart_line.h"
-namespace uart_line {
-esp_err_t AddReader(const char *, Reader) { return ESP_OK; }
-void SetDefaultReader(Reader) {}
-esp_err_t Start() { return ESP_ERR_NOT_SUPPORTED; }
-bool WriteLine(const char *, size_t) { return false; }
-}  // namespace uart_line
-#include "../../components/hw_test/hw_test.cpp"
+#include "widgets/widgets.h"
+#include "src/core/lv_obj_draw_private.h"  // lv_obj_get_ext_draw_size: how far a container lets its children draw
+#include "../../components/agent_deck/deck_flow.h"
+#include "../../components/agent_deck/deck_mock.h"
+#include "../../components/agent_deck/deck_model.h"
+#include "../../components/agent_deck/home_screen.h"
 #include "../../components/app_shell/screen_home.h"
 
 namespace dt = design_tokens;
+namespace deck = agent_deck;
 
-// --- The board, its devices and lvgl_display, as a V2.0 on USB with every part answering ------------------------------------
+namespace agent_deck {
+void Install();  // agent_deck.cpp: claims home and registers the deck's routes in a kBoardUp step
+}
 
-namespace board {
-namespace {
-bool s_charging = true;
-}
-esp_err_t SetChargingEnabled(bool enabled) { s_charging = enabled; return ESP_OK; }
-bool ChargingEnabled() { return s_charging; }
-bool ChargeStatusLow() { return true; }
-int PowerInputMillivolts() { return 2506; }
-bool UsbPresent() { return true; }
-esp_err_t EnterDeepSleep(bool) { return ESP_OK; }
-esp_err_t PowerOff() { return ESP_OK; }
-}  // namespace board
-
-namespace devices {
-Present Found() { Present p; p.sht40 = p.imu = p.gauge = p.rtc = p.buzzer = true; return p; }
-esp_err_t ReadAmbient(Ambient *out) { out->temperature_c = 21.4f; out->humidity_pct = 46; return ESP_OK; }
-esp_err_t ReadMotion(Motion *out)
-{
-    out->accel_g[0] = 0.01f; out->accel_g[1] = -0.02f; out->accel_g[2] = 1.00f;
-    out->gyro_dps[0] = 0.4f; out->gyro_dps[1] = -0.3f; out->gyro_dps[2] = 0.1f;
-    return ESP_OK;
-}
-esp_err_t ReadBattery(Battery *out)
-{
-    out->voltage_mv = 4012; out->current_ma = 182; out->percent = 78; out->health_pct = 97;
-    out->remaining_mah = 1560; out->full_mah = 2000; out->temperature_c = 24.5f; out->cycles = 12;
-    return ESP_OK;
-}
-esp_err_t ReadClock(std::tm *out)
-{
-    *out = std::tm{};
-    out->tm_year = 126; out->tm_mon = 10; out->tm_mday = 23; out->tm_hour = 9; out->tm_min = 41;
-    return ESP_OK;
-}
-esp_err_t ReadLocalTime(std::tm *out) { return ReadClock(out); }
-esp_err_t SetLocalTime(const std::tm &) { return ESP_OK; }
-esp_err_t SetUtc(time_t) { return ESP_OK; }
-bool RtcStartedBoard() { return false; }
-esp_err_t ClearRtcWake() { return ESP_OK; }
-esp_err_t SetClock(const std::tm &) { return ESP_OK; }
-esp_err_t SetRtcWake(uint8_t) { return ESP_OK; }
-void Play(sound::Word) {}
-void Play(const sound::Sound &) {}
-void Silence() {}
-void Tick() {}
-void Tone(uint32_t) {}
-void QueueMoment(sound::Moment) {}
-void DropMoments() {}
-void PlayMusic(sound::Music, int64_t) {}
-void StopMusic() {}
-esp_err_t ListenLevel(uint32_t, float *rms, int *peak) { *rms = 0; *peak = 0; return ESP_OK; }
-esp_err_t StartListening(uint32_t) { return ESP_OK; }
-esp_err_t ReadLevel(uint32_t, float *rms, int *peak) { *rms = 0; *peak = 0; return ESP_OK; }
-void StopListening() {}
-esp_err_t ProbeCard(Card *out) { *out = Card{}; return ESP_OK; }
-}  // namespace devices
+// --- What the deck takes from lvgl_display, devices, power_leave and uart_line, which are not linked: a V2.0 on USB, every part
+// answering ---------------------------------------------------------------------------------------------------------------------
 
 namespace {
 lv_group_t *s_group = nullptr;
 lv_indev_t *s_keys = nullptr;
+int s_at_ends = 0;  // the at-end cues: a swipe past a list's end says so
+// The router's touch read hook, run on every read of the finger as lvgl_display runs it on the board's: a contact drops the ring, and a
+// lift off the control it pressed presses nothing (router/touch.cpp).
+void (*s_touch_hook)(lv_indev_t *, lv_indev_data_t *) = nullptr;
 }  // namespace
 
 namespace lvgl_display {
@@ -161,41 +113,80 @@ void SetGroup(lv_group_t *group)
     lv_indev_set_group(s_keys, group);
     lv_group_set_default(group);
 }
-bool Lock(uint32_t) { return true; }
-void Unlock() {}
-void RequestFull() {}
-void RequestGray() {}
-void Redraw() {}
+void SetBackHandler(void (*)()) {}
+void SetKeyReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
+void SetTouchReadHook(void (*hook)(lv_indev_t *, lv_indev_data_t *)) { s_touch_hook = hook; }
 void SetPartialCounting(PartialCounting) {}
 void NoteTyping() {}
-void SetBackHandler(void (*)()) {}
-void SetKeyObserver(void (*)(uint32_t)) {}
-void SetKeyReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
-void SetTouchReadHook(void (*)(lv_indev_t *, lv_indev_data_t *)) {}
-const char *const kTunings[] = {"Waveform rate", "75 Hz", "85 Hz"};
-int TuningCount() { return 3; }
-const char *TuningName(int preset) { return preset >= 0 && preset < 3 ? kTunings[preset] : ""; }
-int Tuning() { return 2; }
-int DefaultTuning() { return 2; }
-esp_err_t SetTuning(int) { return ESP_OK; }
-esp_err_t SleepPanel() { return ESP_OK; }
-Stats GetStats()
-{
-    Stats s;
-    s.ssd2677 = true;
-    s.last = Refresh::kFull;
-    s.last_ms = 1003; s.latch_ms = 41; s.stream_ms = 12; s.power_on_ms = 80; s.drive_ms = 870;
-    s.temperature_c = 22;
-    return s;
-}
-const uint8_t *GlassFrame() { return nullptr; }
-void PressButton(Button, bool) {}
-TouchPoint LastTouch() { return TouchPoint{}; }
-bool TouchReady() { return true; }
-bool Turned180() { return false; }
-void PlayCue(Cue) {}
+void RequestFull() {}
+void Redraw() {}
+Stats GetStats() { return {}; }
+esp_err_t Pause() { return ESP_OK; }
+esp_err_t Resume() { return ESP_OK; }
+bool GlassAtRest() { return true; }
+int DitherPhase() { return 0; }  // the mascot stands at its place, not drifted: the frames compare across runs
+void SetInverted(bool) {}        // the audit reads the glass as black on white
+bool Inverted() { return false; }
+bool Lock(uint32_t) { return true; }  // one task on the host: the lock is always had
+void Unlock() {}
+void PlayCue(Cue cue) { s_at_ends += cue == Cue::kAtEnd; }
 }  // namespace lvgl_display
 
+// power_leave's sequence is the board's: here the Power button's call does nothing.
+namespace power_leave {
+void Leave(How, Frame) {}
+void LeaveSoon(How, Frame) {}
+}  // namespace power_leave
+
+// uart_line drives UART0 on the board; here there is no cable and no bridge, and the deck's kReady steps — the link, the radio, the
+// idle — never run.
+namespace uart_line {
+esp_err_t AddReader(const char *, Reader) { return ESP_OK; }
+void SetDefaultReader(Reader) {}
+esp_err_t Start() { return ESP_ERR_NOT_SUPPORTED; }
+bool WriteLine(const char *, size_t) { return false; }
+}  // namespace uart_line
+
+namespace devices {
+esp_err_t ReadBattery(Battery *out)
+{
+    *out = Battery{};
+    out->percent = 84;
+    return ESP_OK;
+}
+// Fri 7 Nov 2025, 2:32 PM: the clock every deck screen carries.
+esp_err_t ReadLocalTime(std::tm *out)
+{
+    *out = {};
+    out->tm_year = 2025 - 1900;
+    out->tm_mon = 10;
+    out->tm_mday = 7;
+    out->tm_wday = 5;
+    out->tm_hour = 14;
+    out->tm_min = 32;
+    return ESP_OK;
+}
+void QueueMoment(sound::Moment) {}
+void Play(sound::Word) {}
+void PlayMusic(sound::Music, int64_t) {}
+void StopMusic() {}
+void DropMoments() {}
+bool s_muted = false;
+void SetMuted(bool muted) { s_muted = muted; }
+bool Muted() { return s_muted; }
+bool UsbPresent() { return true; }
+esp_err_t PrepareLightSleep() { return ESP_OK; }
+esp_err_t ArmButtonWake() { return ESP_OK; }
+void DisarmButtonWake() {}
+bool AnyButtonDown() { return false; }
+esp_err_t ArmMotionWake() { return ESP_OK; }
+bool MotionWoke() { return false; }
+void DisarmMotionWake() {}
+esp_err_t SetUtc(time_t) { return ESP_OK; }
+}  // namespace devices
+
+// Every helper of the audit stays in this anonymous namespace: the deck's own sources are linked into it, and a helper with outside
+// linkage that shares a name with one of theirs would be one function to the linker (STICKY_AGENT_DECK §8).
 namespace {
 
 // --- The frame: LVGL draws into one L8 buffer the size of the glass, and each drawn area is read as the glass reads it ----------
@@ -456,7 +447,7 @@ struct Metric {
 std::vector<Metric> s_metrics;
 std::string s_screen;  // the screen being measured: a view's name without its page, " p2"
 
-// A view's screen: "kit p3" is the kit's.
+// A view's screen: "settings p2" is the settings'.
 std::string ScreenOf(const std::string &view)
 {
     const size_t at = view.rfind(" p");
@@ -715,9 +706,7 @@ std::string Name(lv_obj_t *o)
 bool PageLevel(lv_obj_t *o)
 {
     lv_obj_t *p = lv_obj_get_parent(o);
-    // The kit's column turns by whole-section pages instead of scrolling: it is the page, as a scrolling column is.
-    return p == nullptr || lv_obj_get_parent(p) == nullptr || lv_obj_has_flag(o, LV_OBJ_FLAG_SCROLLABLE) ||
-           (o == hw_test::s_kit.column && o != nullptr);
+    return p == nullptr || lv_obj_get_parent(p) == nullptr || lv_obj_has_flag(o, LV_OBJ_FLAG_SCROLLABLE);
 }
 
 int GapBetween(Box above, Box below) { return below.y1 - above.y2 - 1; }
@@ -926,6 +915,101 @@ bool OnScale(int px)
     return px <= dt::kSpacingStrokeDefault || kScale.count(px) != 0;  // 3 px and under: a stroke's detail, not spacing
 }
 
+// The leading a block brings to the gap at its top or bottom edge: a text's own line box padding, or, for a bare container whose
+// first or last words stand on that edge, those words' — so a gap is read between font boxes, as DESIGN measures a pair, whether
+// the words stand alone or as a group's edge (deck_ui.h StandUnder).
+int EdgeLead(lv_obj_t *o, bool bottom)
+{
+    if (lv_obj_check_type(o, &lv_label_class)) {
+        return bottom ? lv_obj_get_style_pad_bottom(o, LV_PART_MAIN) : lv_obj_get_style_pad_top(o, LV_PART_MAIN);
+    }
+    if (lv_obj_get_style_bg_opa(o, LV_PART_MAIN) != LV_OPA_TRANSP || lv_obj_get_style_border_width(o, LV_PART_MAIN) != 0 ||
+        (bottom ? lv_obj_get_style_pad_bottom(o, LV_PART_MAIN) : lv_obj_get_style_pad_top(o, LV_PART_MAIN)) != 0) {
+        return 0;
+    }
+    const uint32_t n = lv_obj_get_child_count(o);
+    if (n == 0) return 0;
+    lv_obj_t *edge = lv_obj_get_child(o, bottom ? static_cast<int32_t>(n - 1) : 0);
+    const Box ob = Coords(o), eb = Coords(edge);
+    return (bottom ? eb.y2 == ob.y2 : eb.y1 == ob.y1) ? EdgeLead(edge, bottom) : 0;
+}
+
+// Whether a box's padding on side `s` (top, bottom, left, right) is room held for something that stands in it: an object outside
+// the box's own tree — an avatar on a layer of its own over a row — wholly inside that strip, its two gaps to the strip's ends on
+// the scale. The padding is then the object's width plus two spaced gaps, not one spacing value. Only a picture holds room: an
+// object with no words in it that takes no press, so a stray label or control never excuses an off-scale padding.
+bool Picture(lv_obj_t *k)
+{
+    if (lv_obj_check_type(k, &lv_label_class) || lv_obj_has_flag(k, LV_OBJ_FLAG_CLICKABLE)) return false;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(k); ++i) {
+        if (!Picture(lv_obj_get_child(k, static_cast<int32_t>(i)))) return false;
+    }
+    return true;
+}
+
+bool HoldsRoom(const View &v, lv_obj_t *o, int s, int pad)
+{
+    const Box box = Coords(o);
+    const bool across = s >= 2;  // left or right: the strip runs down the box's height
+    const int lo = s == 0 ? box.y1 : s == 1 ? box.y2 + 1 - pad : s == 2 ? box.x1 : box.x2 + 1 - pad;
+    const int hi = lo + pad;  // one past the strip
+    for (lv_obj_t *k : v.order) {
+        if (k == o || Hidden(k)) continue;
+        bool inside_tree = false;
+        for (lv_obj_t *p = k; p != nullptr && !inside_tree; p = lv_obj_get_parent(p)) inside_tree = p == o;
+        bool holds_tree = false;
+        for (lv_obj_t *p = o; p != nullptr && !holds_tree; p = lv_obj_get_parent(p)) holds_tree = p == k;
+        if (inside_tree || holds_tree || !Picture(k)) continue;
+        const Box b = Coords(k);
+        const int a1 = across ? b.x1 : b.y1, a2 = across ? b.x2 : b.y2;      // along the padding's depth
+        const int c1 = across ? b.y1 : b.x1, c2 = across ? b.y2 : b.x2;      // along the strip
+        const int s1 = across ? box.y1 : box.x1, s2 = across ? box.y2 : box.x2;
+        if (a1 >= lo && a2 < hi && c1 >= s1 && c2 <= s2 && a1 > lo && a2 + 1 < hi && OnScale(a1 - lo) && OnScale(hi - (a2 + 1))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// One box's paddings and margins against the scale, each off-scale value told to `note` (CheckOneOffs).
+template <typename Note>
+void NoteInsets(const View &v, lv_obj_t *o, const std::vector<const Node *> &kids, Note &note)
+{
+    const bool label = lv_obj_check_type(o, &lv_label_class);
+    const int border = lv_obj_get_style_border_width(o, LV_PART_MAIN);
+    const bool room = lv_obj_has_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+    const int pads[4] = {lv_obj_get_style_pad_top(o, LV_PART_MAIN), lv_obj_get_style_pad_bottom(o, LV_PART_MAIN),
+                         lv_obj_get_style_pad_left(o, LV_PART_MAIN), lv_obj_get_style_pad_right(o, LV_PART_MAIN)};
+    static const char *const kSides[4] = {"padding top", "padding bottom", "padding left", "padding right"};
+    const lv_border_side_t sides = lv_obj_get_style_border_side(o, LV_PART_MAIN);
+    static const lv_border_side_t kSideBits[4] = {LV_BORDER_SIDE_TOP, LV_BORDER_SIDE_BOTTOM, LV_BORDER_SIDE_LEFT, LV_BORDER_SIDE_RIGHT};
+    for (int s = 0; s < 4; ++s) {
+        if (label ? pads[s] > dt::kSpacingSm : (!kids.empty() && pads[s] > 0 && !(room && pads[s] > dt::kSpacingTarget))) {
+            // A label's padding up to 8 is its line box's leading (ui::FitLineBox). A box's inset is on the scale as its
+            // padding or as the padding with the stroke it sits inside (13 inside a 3 px edge is the 16 the eye sees).
+            // The content of a band that scrolls, padded past a footer's height, is placement — the room a paged band's last
+            // page needs to stand at its top — as a gap past it is below; and a padding that holds an object outside the box
+            // is that object's room (HoldsRoom).
+            lv_obj_t *holder = lv_obj_get_parent(o);
+            const bool in_band = holder != nullptr && lv_obj_get_parent(holder) != nullptr &&  // a band, never a screen
+                                 lv_obj_has_flag(holder, LV_OBJ_FLAG_SCROLLABLE);
+            if (!label && ((in_band && pads[s] > dt::kSpacingFooter) || HoldsRoom(v, o, s, pads[s]))) continue;
+            note(pads[s], kSides[s], o, (sides & kSideBits[s]) != 0 ? border : 0);
+        }
+    }
+    const int margins[4] = {lv_obj_get_style_margin_top(o, LV_PART_MAIN), lv_obj_get_style_margin_bottom(o, LV_PART_MAIN),
+                            lv_obj_get_style_margin_left(o, LV_PART_MAIN), lv_obj_get_style_margin_right(o, LV_PART_MAIN)};
+    static const char *const kMargins[4] = {"margin top", "margin bottom", "margin left", "margin right"};
+    // A top margin under a sibling is read with the leading between the two, as the gap it makes between font boxes.
+    lv_obj_t *parent = lv_obj_get_parent(o);
+    const int32_t index = parent != nullptr ? lv_obj_get_index(o) : 0;
+    const int over = index > 0 ? EdgeLead(lv_obj_get_child(parent, index - 1), true) : 0, under = EdgeLead(o, false);
+    const int lead_above = over > 0 && under > 0 ? over + under : 0;  // words over words only
+    for (int s = 0; s < 4; ++s) {
+        if (margins[s] != 0) note(margins[s], kMargins[s], o, s == 0 ? lead_above : 0);
+    }
+}
+
 void CheckOneOffs(View &v)
 {
     std::map<std::string, std::string> found;  // "28 px gap" -> where
@@ -935,28 +1019,8 @@ void CheckOneOffs(View &v)
         if (!found.count(key)) found[key] = key + " at " + Name(o);
     };
     for (lv_obj_t *o : v.order) {
-        const bool label = lv_obj_check_type(o, &lv_label_class);
-        const int border = lv_obj_get_style_border_width(o, LV_PART_MAIN);
         const std::vector<const Node *> kids = Kids(v, o);
-        const bool room = lv_obj_has_flag(o, LV_OBJ_FLAG_SCROLLABLE);
-        const int pads[4] = {lv_obj_get_style_pad_top(o, LV_PART_MAIN), lv_obj_get_style_pad_bottom(o, LV_PART_MAIN),
-                             lv_obj_get_style_pad_left(o, LV_PART_MAIN), lv_obj_get_style_pad_right(o, LV_PART_MAIN)};
-        static const char *const kSides[4] = {"padding top", "padding bottom", "padding left", "padding right"};
-        const lv_border_side_t sides = lv_obj_get_style_border_side(o, LV_PART_MAIN);
-        static const lv_border_side_t kSideBits[4] = {LV_BORDER_SIDE_TOP, LV_BORDER_SIDE_BOTTOM, LV_BORDER_SIDE_LEFT, LV_BORDER_SIDE_RIGHT};
-        for (int s = 0; s < 4; ++s) {
-            if (label ? pads[s] > dt::kSpacingSm : (!kids.empty() && pads[s] > 0 && !(room && pads[s] > dt::kSpacingTarget))) {
-                // A label's padding up to 8 is its line box's leading (ui::FitLineBox). A box's inset is on the scale as its
-                // padding or as the padding with the stroke it sits inside (13 inside a 3 px edge is the 16 the eye sees).
-                note(pads[s], kSides[s], o, (sides & kSideBits[s]) != 0 ? border : 0);
-            }
-        }
-        const int margins[4] = {lv_obj_get_style_margin_top(o, LV_PART_MAIN), lv_obj_get_style_margin_bottom(o, LV_PART_MAIN),
-                                lv_obj_get_style_margin_left(o, LV_PART_MAIN), lv_obj_get_style_margin_right(o, LV_PART_MAIN)};
-        static const char *const kMargins[4] = {"margin top", "margin bottom", "margin left", "margin right"};
-        for (int s = 0; s < 4; ++s) {
-            if (margins[s] != 0) note(margins[s], kMargins[s], o);
-        }
+        NoteInsets(v, o, kids, note);
         if (lv_obj_get_style_layout(o, LV_PART_MAIN) != LV_LAYOUT_FLEX || kids.size() < 2) continue;
         const lv_flex_flow_t flow = lv_obj_get_style_flex_flow(o, LV_PART_MAIN);
         const bool column = flow == LV_FLEX_FLOW_COLUMN || flow == LV_FLEX_FLOW_COLUMN_WRAP;
@@ -969,9 +1033,8 @@ void CheckOneOffs(View &v)
             if (gap > 0 && gap <= dt::kSpacingFooter && (column ? b.y1 > a.y2 : b.x1 > a.x2)) {
                 // Two texts stand apart between their own font boxes, so the leading their line boxes add between them is no part of the gap
                 // (LAYOUT §7.1; the same leading a label's padding is, above).
-                const int lead = column && kids[i]->text && kids[i + 1]->text
-                                     ? lv_obj_get_style_pad_bottom(kids[i]->obj, LV_PART_MAIN) + lv_obj_get_style_pad_top(kids[i + 1]->obj, LV_PART_MAIN)
-                                     : 0;
+                const int over = column ? EdgeLead(kids[i]->obj, true) : 0, under = column ? EdgeLead(kids[i + 1]->obj, false) : 0;
+                const int lead = over > 0 && under > 0 ? over + under : 0;  // words over words only
                 note(gap + lead, column ? "between blocks, above" : "between blocks, before", kids[i + 1]->obj);
             }
         }
@@ -1331,7 +1394,7 @@ void Measure(const std::string &name, bool specimen)
     for (lv_obj_t *o : v.order) {
         const Node &n = v.nodes[o];
         if (n.text && n.words == "Back" && n.glass.y1 >= kH - dt::kSpacingFooter && lv_obj_check_type(lv_obj_get_parent(o), &lv_button_class)) {
-            s_back[name.substr(0, name.find(" p"))] = Coords(lv_obj_get_parent(o));
+            s_back[ScreenOf(name)] = Coords(lv_obj_get_parent(o));  // "wifi paired p1" is "wifi paired"'s
         }
     }
 }
@@ -1351,20 +1414,61 @@ lv_obj_t *Scroller()
     return nullptr;
 }
 
-// A screen: each glass-full of it, then its rings.
-void Screen(const std::string &name, bool specimen = false)
+void Swipe(int32_t x, int32_t y0, int32_t y1);
+
+// The words the glass shows and where each stands: a page turned changes them.
+std::string ShownWords()
+{
+    std::string s;
+    for (lv_obj_t *o : AllObjects()) {
+        Face f;
+        if (!IsText(o, &f) || Hidden(o) || !lv_obj_is_visible(o) || OnGlass(o).Empty()) continue;
+        s += std::to_string(Coords(o).y1) + " " + lv_label_get_text(o) + "\n";
+    }
+    return s;
+}
+
+// Where a page's swipe begins and ends: on the heading, under the clock, as the deck's own tests turn its pages (DESIGN → Layout →
+// Paging: a swipe begun anywhere on a paged screen turns it).
+constexpr int32_t kSwipeNear = dt::kSpacingTarget + dt::kSpacingMd;
+constexpr int32_t kSwipeFar = kSwipeNear + 2 * dt::kTouchSwipeDistance;
+constexpr int kMostPages = 8;
+
+// A page turned as a person turns it: a swipe up (dir +1) or down (-1), the ring taken off after. True when it turned: no at-end
+// cue, nothing pressed, and the words on the glass moved. A swipe that pressed something says so and turns no more.
+bool TurnPage(const std::string &name, int dir)
+{
+    const std::string before = ShownWords();
+    const int cues = s_at_ends;
+    const size_t depth = router::Depth();
+    Swipe(kW / 2, dir > 0 ? kSwipeFar : kSwipeNear, dir > 0 ? kSwipeNear : kSwipeFar);
+    router::ClearRing();
+    Settle();
+    if (router::Depth() != depth || router::OverlayOpen()) {
+        std::printf("screen audit: %s: a page's swipe pressed something — its pages not turned\n", name.c_str());
+        return false;
+    }
+    return s_at_ends == cues && ShownWords() != before;
+}
+
+// A screen: each glass-full of it — a page of a paged screen, turned by a swipe, or a glass-full of one that scrolls by pixel — then
+// its rings.
+void Screen(const std::string &name, bool specimen = false, bool paged = false)
 {
     Settle();
     lv_obj_t *scroller = Scroller();
-    if (name == "kit" && hw_test::KitPageCount() > 0) {
-        // The kit turns by whole-section pages: a view a page, the first shown again after.
-        for (int page = 0; page < hw_test::KitPageCount(); ++page) {
-            hw_test::ShowKitPage(page);
-            Settle();
+    int pages = 1;
+    if (paged && scroller == nullptr) {
+        while (pages < kMostPages && TurnPage(name, +1)) ++pages;
+        for (int k = 1; k < pages; ++k) TurnPage(name, -1);
+    }
+    if (pages > 1) {
+        // A view a page, the first shown again after.
+        for (int page = 0; page < pages; ++page) {
+            if (page > 0) TurnPage(name, +1);
             Measure(name + " p" + std::to_string(page + 1), specimen);
         }
-        hw_test::ShowKitPage(0);
-        Settle();
+        for (int k = 1; k < pages; ++k) TurnPage(name, -1);
     } else if (scroller == nullptr) {
         Measure(name, specimen);
     } else {
@@ -1374,8 +1478,8 @@ void Screen(const std::string &name, bool specimen = false)
         lv_obj_scroll_to_y(scroller, 0, LV_ANIM_OFF);
         Settle();
         const int room = lv_obj_get_scroll_bottom(scroller);
-        const int pages = 1 + (room + step - 1) / step;
-        for (int page = 0; page < pages; ++page) {
+        const int glassfuls = 1 + (room + step - 1) / step;
+        for (int page = 0; page < glassfuls; ++page) {
             lv_obj_scroll_to_y(scroller, std::min(page * step, room), LV_ANIM_OFF);
             Settle();
             Measure(name + " p" + std::to_string(page + 1), specimen);
@@ -1394,7 +1498,7 @@ bool Press(const char *words)
         if (!IsText(o, &f) || std::strcmp(lv_label_get_text(o), words) != 0) continue;
         for (lv_obj_t *p = o; p != nullptr; p = lv_obj_get_parent(p)) {
             if (lv_obj_has_flag(p, LV_OBJ_FLAG_CLICKABLE)) {
-                if (lv_obj_has_state(p, LV_STATE_DISABLED)) break;  // the kit's disabled Delete is not the dialog's
+                if (lv_obj_has_state(p, LV_STATE_DISABLED)) break;  // a disabled control opens nothing
                 lv_obj_scroll_to_view_recursive(p, LV_ANIM_OFF);
                 lv_obj_send_event(p, LV_EVENT_CLICKED, nullptr);
                 Settle();
@@ -1499,20 +1603,174 @@ void WriteJson(const char *path, const char *judge, const std::vector<Metric> &m
     std::fclose(f);
 }
 
+lv_obj_t *FindWords(lv_obj_t *root, const char *words);
+
+// --- The deck's day, as the audit sets it: records as the bridge would send them, made-up names only ------------------------------
+
+namespace model = agent_deck::model;
+namespace flow = agent_deck::flow;
+
+model::Agent Agent(uint16_t id, uint16_t parent, const char *name, model::AgentState state, uint32_t since, const char *detail, int8_t ctx,
+                   uint32_t tokens, const char *kind = "")
+{
+    model::Agent a{};
+    a.id = id;
+    a.parent = parent;
+    std::snprintf(a.name, sizeof a.name, "%s", name);
+    std::snprintf(a.kind, sizeof a.kind, "%s", kind);
+    a.state = state;
+    a.since_s = since;
+    std::snprintf(a.detail, sizeof a.detail, "%s", detail);
+    a.context_pct = ctx;
+    a.tokens = tokens;
+    return a;
+}
+
+void Ask(uint32_t id, uint16_t agent, const char *tool, const char *body)
+{
+    model::Request r{};
+    r.id = id;
+    r.agent = agent;
+    std::snprintf(r.tool, sizeof r.tool, "%s", tool);
+    r.body = body;
+    model::OpenRequest(r);
+}
+
+// A question of four answers, each a name and its description: long enough that the cards turn by page.
+void AskQuestion(uint32_t id, uint16_t agent)
+{
+    model::Question q{};
+    q.id = id;
+    q.agent = agent;
+    std::snprintf(q.tool, sizeof q.tool, "Deploy");
+    q.question = "The deploy failed on the health check after the build passed, and production still serves the last release. How should it go on from here?";
+    q.options[0] = "Roll back: Restore the last good release on shop.example.com and stop, so you can read the logs first";
+    q.options[1] = "Retry the deploy: Run it again with the same build: the health check may have timed out on a cold start";
+    q.options[2] = "Deploy to staging: Send this build to staging.shop.example.com and run the smoke tests there instead";
+    q.options[3] = "Stop here: Leave production as it is and write up what failed in the pull request";
+    q.option_count = 4;
+    model::OpenQuestion(q);
+}
+
+constexpr const char *kDeploy = "cd web-shop && npm run build && npm run deploy -- --prod --region eu-west --confirm && curl -fsS https://shop.example.com/health";
+
+void Decided(uint32_t, bool) {}
+void Answered(uint32_t, uint8_t, uint8_t) {}
+void WifiAsked(model::WifiAsk, int) {}
+
+// The Wi-Fi record at `stage`: the network, its facts and the Mac's networks, as the bridge reports them.
+model::Wifi WifiRecord(model::WifiStage stage, const char *name = "Studio")
+{
+    model::Wifi w;
+    w.stage = stage;
+    std::snprintf(w.network.name, sizeof w.network.name, "%s", name);
+    w.network.locked = true;
+    w.network.signal = 3;
+    const char *facts[][2] = {{"IP", "192.168.1.42"}, {"Host", "agentdeck-3f2a.local"}, {"Bridge", "Wi-Fi"},
+                              {"Router", "192.168.1.1"}, {"Subnet", "255.255.255.0"}, {"MAC", "02:3F:2A:00:00:42"}};
+    for (const auto &f : facts) {
+        std::snprintf(w.facts[w.fact_count].name, sizeof w.facts[0].name, "%s", f[0]);
+        std::snprintf(w.facts[w.fact_count].value, sizeof w.facts[0].value, "%s", f[1]);
+        ++w.fact_count;
+    }
+    const struct { const char *name; bool locked; int signal; } nets[] = {
+        {"Lab-2G-Upstairs-Annex", true, 3}, {"Studio", true, 3}, {"Studio-Guest", false, 2}, {"Studio-Upstairs-Guest-5G", true, 1}};
+    for (const auto &n : nets) {
+        model::Network &to = w.networks[w.network_count++];
+        std::snprintf(to.name, sizeof to.name, "%s", n.name);
+        to.locked = n.locked;
+        to.signal = static_cast<uint8_t>(n.signal);
+    }
+    return w;
+}
+
+// The deck at the approved frames' state: the bridge linked, one session working, its sub-agent, and web-shop needing you with a
+// request queued; the settings as they start, the battery read and the deck joined to Studio.
+void DeckState()
+{
+    deck::mock::Stop();
+    flow::ClearReturn();
+    model::Reset();
+    model::SetListeners(Decided, Answered);
+    model::SetWifiListener(WifiAsked);
+    model::SetLink(true);
+    model::SetCablePlugged(true);
+    model::Usage u;
+    u.five_hour_pct = 42;
+    u.five_hour_resets_min = 72;
+    u.seven_day_pct = 17;
+    u.seven_day_resets_min = 5880;
+    model::SetUsage(u);
+    model::SetAgent(Agent(1, 0, "agent-deck-studio", model::AgentState::kWorking, 252, "Bash: npm test", 63, 126000));
+    model::SetAgent(Agent(2, 1, "Explore", model::AgentState::kWorking, 31, "Grep: kSafeSquare", -1, 18400));
+    model::SetAgent(Agent(3, 0, "web-shop", model::AgentState::kNeedsYou, 12, "Bash: npm run deploy", 33, 66000));
+    Ask(1001, 3, "Bash", kDeploy);
+    model::SetSoundOn(true);
+    model::SetInvertOn(false);
+    model::SetAutoSleepMinutes(model::kAutoSleepStart);
+    model::SetTimeZone(0);
+    model::SetWifiOn(true);
+    model::SetBattery({84, false});
+    model::SetWifi(WifiRecord(model::WifiStage::kJoined));
+}
+
+// Four sessions need you, the queue full: web-shop's request, docs-site's question, and a sub-agent's request under each — so the
+// overview's count opens the needs-you list, and its rows a request and a question.
+void WaitingState()
+{
+    DeckState();
+    model::SetAgent(Agent(4, 3, "Plan", model::AgentState::kNeedsYou, 2, "Edit: a", -1, 5000, "Plan"));
+    model::SetAgent(Agent(5, 0, "docs-site", model::AgentState::kNeedsYou, 2, "WebFetch", 14, 27000));
+    model::SetAgent(Agent(6, 5, "Explore", model::AgentState::kNeedsYou, 2, "Bash", -1, 3000));
+    AskQuestion(2001, 5);
+    Ask(1003, 4, "Edit", "x");
+    Ask(1004, 6, "Bash", "ls");
+}
+
+void QuestionState()
+{
+    DeckState();
+    AskQuestion(2001, 1);
+}
+
+void Wifi(model::WifiStage stage)
+{
+    DeckState();
+    model::SetWifi(WifiRecord(stage));
+}
+
 // --- The screens, by route -------------------------------------------------------------------------------------------------
 
-// Every hardware-test screen the audit opens, by its route, and the name its views and metrics carry — the names
-// screen_audit.py maps to the sources that build each screen.
-struct Route { const char *id, *name; bool specimen; };
+// Every deck screen the audit opens by its route (agent_deck/deck_flow.h), with the records it shows, and the name its views and
+// metrics carry — the names screen_audit.py maps to the sources that build each screen. `param` names a record the state queued.
+// `paged` turns its pages by swipes; never the closed page, which leaves by itself in under 2.3 s.
+struct Route { const char *id, *param, *name; void (*state)(); bool paged; };
 const Route kScreens[] = {
-    {"hw.display", "display", false},         {"hw.display.grays", "four greys", false},
-    {"hw.display.type-scale", "type scale", true}, {"hw.display.kit", "kit", false},
-    {"hw.benchmark", "benchmark", false},     {"hw.touch", "touch", false},
-    {"hw.buttons", "buttons", false},         {"hw.sensors", "sensors", false},
-    {"hw.clock", "clock", false},             {"hw.welcome", "welcome", false},
-    {"hw.power", "power", false},             {"hw.storage", "storage", false},
-    {"hw.microphone", "microphone", false},   {"hw.reminders", "reminders", false},
-    {"hw.about", "about", false},             {"hw.mascot", "mascot", false},
+    {flow::kRouteWaiting, nullptr, "needs you", WaitingState, true},
+    {flow::kRouteRequest, "1001", "request", DeckState, true},
+    {flow::kRouteQuestion, "2001", "question", QuestionState, true},
+    {flow::kRouteClosed, "answered", "closed answered", DeckState, false},
+    {flow::kRouteClosed, "timed-out", "closed timed out", DeckState, false},
+    {flow::kRouteSettings, nullptr, "settings", DeckState, true},
+    {flow::kRouteWifi, nullptr, "wifi joined", DeckState, true},  // the first of the Wi-Fi page's: the stage the walk reaches
+    {flow::kRouteWifi, nullptr, "wifi not connected", [] { Wifi(model::WifiStage::kNotJoined); }, true},
+    {flow::kRouteWifi, nullptr, "wifi no bridge", [] { Wifi(model::WifiStage::kNotJoined); model::SetLink(false); }, true},
+    {flow::kRouteWifi, nullptr, "wifi off", [] { Wifi(model::WifiStage::kNotJoined); model::SetWifiOn(false); }, true},
+    {flow::kRouteWifi, nullptr, "wifi saved", [] { Wifi(model::WifiStage::kSaved); }, true},
+    {flow::kRouteWifi, nullptr, "wifi asking", [] { Wifi(model::WifiStage::kAsking); }, true},
+    {flow::kRouteWifi, nullptr, "wifi networks", [] { Wifi(model::WifiStage::kChoosing); }, true},
+    {flow::kRouteWifi, nullptr, "wifi joining", [] { Wifi(model::WifiStage::kJoining); }, true},
+    {flow::kRouteWifi, nullptr, "wifi pairing", [] { Wifi(model::WifiStage::kPairing); }, true},
+    {flow::kRouteWifi, nullptr, "wifi failed",
+     [] {
+         model::Wifi w = WifiRecord(model::WifiStage::kFailed);
+         w.failure = model::WifiFailure::kWrongPassword;
+         w.failed_step = 1;
+         DeckState();
+         model::SetWifi(w);
+     },
+     true},
+    {flow::kRouteWifi, nullptr, "wifi paired", [] { Wifi(model::WifiStage::kPaired); }, true},
 };
 
 std::string NameOfRoute(const std::string &id)
@@ -1523,21 +1781,117 @@ std::string NameOfRoute(const std::string &id)
     return id;  // a route the audit does not open: screen_audit.py counts it touched by any UI change
 }
 
-// --- The ux-designer's proxy: the presses from Home to each screen, through the routes the controls push ---------------------
-
-// The route a control pushes when OK presses it: a home row's entry, or a button's route by name (hw_test's own callbacks).
-const char *RouteOf(lv_obj_t *o)
+// Pages turned as the keys turn them: OK opens the page dots, `key` turns a page `times`, OK closes them (STICKY_AGENT_DECK §4.2).
+void TurnByDots(uint32_t key, int times)
 {
-    for (uint32_t i = 0; i < lv_obj_get_event_count(o); ++i) {
-        lv_event_dsc_t *dsc = lv_obj_get_event_dsc(o, i);
-        const lv_event_cb_t cb = lv_event_dsc_get_cb(dsc);
-        if (cb == hw_test::OnEntry) return static_cast<const hw_test::Entry *>(lv_event_dsc_get_user_data(dsc))->route;
-        if (cb == hw_test::OnPushRoute) return static_cast<const char *>(lv_event_dsc_get_user_data(dsc));
-    }
-    return nullptr;
+    lv_obj_t *dots = deck::home::Look().dots_stop;
+    if (dots == nullptr) return;
+    router::Focus(dots);
+    lv_obj_send_event(dots, LV_EVENT_CLICKED, nullptr);
+    for (int i = 0; i < times; ++i) lv_obj_send_event(dots, LV_EVENT_KEY, &key);
+    lv_obj_send_event(dots, LV_EVENT_CLICKED, nullptr);
 }
 
-struct Reach { std::vector<std::string> path; int presses; std::string trail; };
+// Home with nothing over it, the deck in `state`, the carousel on its overview and no ring on the glass.
+void HomeAt(void (*state)())
+{
+    router::PopToRoot();
+    Settle();
+    state();
+    Settle();
+    const deck::home::Probe p = deck::home::Look();
+    if (p.carousel && p.page != 0) TurnByDots(LV_KEY_UP, p.page);
+    router::ClearRing();
+    Settle();
+}
+
+// --- The ux-designer's proxy: the presses from Home to each screen, through the routes the controls push ---------------------
+
+using Callbacks = std::set<lv_event_cb_t>;
+
+// Every event callback attached to an object of the screen on view.
+Callbacks CallbacksOn(lv_obj_t *root)
+{
+    std::vector<lv_obj_t *> all;
+    Collect(root, all);
+    Callbacks out;
+    for (lv_obj_t *o : all) {
+        for (uint32_t i = 0; i < lv_obj_get_event_count(o); ++i) out.insert(lv_event_dsc_get_cb(lv_obj_get_event_dsc(o, i)));
+    }
+    return out;
+}
+
+// Each route's screen known by the callbacks only it attaches — the deck's own (its screens' Back, Deny, Send, rows), never the
+// kit's that every screen shares — learnt by opening each route once over home in the walk's state.
+std::vector<std::pair<std::string, Callbacks>> s_own;
+
+void LearnRoutes()
+{
+    std::vector<std::pair<std::string, Callbacks>> all;
+    for (const Route &r : kScreens) {
+        bool known = false;
+        for (const auto &a : all) known = known || a.first == r.id;
+        if (known) continue;
+        HomeAt(WaitingState);
+        if (router::PushRoute(r.id, r.param) != ESP_OK) {
+            std::printf("screen audit: %s did not open for the route walk\n", r.id);
+            continue;
+        }
+        Settle();
+        all.push_back({r.id, CallbacksOn(lv_screen_active())});
+    }
+    s_own.clear();
+    for (const auto &[id, cbs] : all) {
+        Callbacks own = cbs;
+        for (const auto &[other, theirs] : all) {
+            if (other == id) continue;
+            for (lv_event_cb_t cb : theirs) own.erase(cb);
+        }
+        s_own.push_back({id, own});
+    }
+}
+
+// The route of the screen on view: the one whose own callbacks it holds most of.
+std::string RouteOnView()
+{
+    const Callbacks now = CallbacksOn(lv_screen_active());
+    std::string best;
+    size_t most = 0;
+    for (const auto &[id, own] : s_own) {
+        size_t n = 0;
+        for (lv_event_cb_t cb : own) n += now.count(cb);
+        if (n > most) { most = n; best = id; }
+    }
+    return best.empty() ? "unknown" : best;
+}
+
+// From home in the walk's state, the controls at `presses` pressed one after another, as OK presses each: the screen they reach.
+void ReachScreen(const std::vector<size_t> &presses)
+{
+    HomeAt(WaitingState);
+    for (size_t k : presses) {
+        const std::vector<lv_obj_t *> walk = Focusables();
+        if (k >= walk.size()) return;
+        lv_obj_send_event(walk[k], LV_EVENT_CLICKED, nullptr);
+        Settle();
+    }
+}
+
+// The route the screen's `k`th control opens when OK presses it: pressed, on the screen `presses` reaches with the deck's state set
+// afresh, so an answer or a toggle pressed before is undone. Empty when it opened none — it answered, went back, opened an overlay
+// or did nothing.
+std::string RouteOf(const std::vector<size_t> &presses, size_t k)
+{
+    ReachScreen(presses);
+    const std::vector<lv_obj_t *> walk = Focusables();
+    if (k >= walk.size()) return "";
+    const size_t depth = router::Depth();
+    lv_obj_send_event(walk[k], LV_EVENT_CLICKED, nullptr);
+    Settle();
+    return router::Depth() > depth ? RouteOnView() : "";
+}
+
+struct Reach { std::vector<std::string> path; std::vector<size_t> presses_at; int presses; std::string trail; };
 
 // The screens a walk passes: Home and each it opens on the way.
 std::set<std::string> PathScreens(const Reach &r)
@@ -1573,29 +1927,29 @@ void WriteFlow(const std::map<std::string, Reach> &seen)
                 seen.size() - 1, most);
 }
 
-// From Home, breadth first: a fresh screen's first press only rings its first control (DESIGN → Focus and input), DOWN or UP
-// walks the walk one control a press, OK opens. Depth is the screens opened on the way; past 3 a person loses the way back
-// (ux-designer: the task flow, fewest steps).
+// From home's overview with four sessions waiting, breadth first: a fresh screen's first press only rings its first control (DESIGN →
+// Focus and input), DOWN or UP walks the walk one control a press, OK opens. Depth is the screens opened on the way; past 3 a person
+// loses the way back (ux-designer: the task flow, fewest steps).
 void WalkRoutes()
 {
+    LearnRoutes();
     std::map<std::string, Reach> seen;
     std::vector<std::string> queue = {""};
-    seen[""] = {{}, 0, "Home"};
+    seen[""] = {{}, {}, 0, "Home"};
     for (size_t q = 0; q < queue.size(); ++q) {
         const Reach here = seen[queue[q]];
-        router::PopToRoot();
-        Settle();
-        for (const std::string &id : here.path) router::PushRoute(id.c_str());
-        Settle();
-        const std::vector<lv_obj_t *> walk = Focusables();
-        for (size_t k = 0; k < walk.size(); ++k) {
-            const char *route = RouteOf(walk[k]);
-            if (route == nullptr || seen.count(route)) continue;
+        ReachScreen(here.presses_at);
+        std::vector<std::string> names;
+        for (lv_obj_t *o : Focusables()) names.push_back(Name(o));
+        for (size_t k = 0; k < names.size(); ++k) {
+            const std::string route = RouteOf(here.presses_at, k);
+            if (route.empty() || seen.count(route)) continue;
             Reach next = here;
             next.path.push_back(route);
+            next.presses_at.push_back(k);
             // The ring, then DOWN k times or UP round the end (the walk wraps, router.cpp), then OK.
-            next.presses = here.presses + 1 + static_cast<int>(std::min(k, walk.size() - k)) + 1;
-            next.trail = here.trail + " > " + Name(walk[k]);
+            next.presses = here.presses + 1 + static_cast<int>(std::min(k, names.size() - k)) + 1;
+            next.trail = here.trail + " > " + names[k];
             seen[route] = next;
             queue.push_back(route);
         }
@@ -1603,49 +1957,78 @@ void WalkRoutes()
     WriteFlow(seen);
 }
 
-// Every hardware-test screen, opened by its route over home, as a home row or Display's button opens it.
+// Home's states: the carousel's overview and each agent's page — a session, a sub-agent, one that needs you with its Review — turned
+// to by the page dots as the keys turn them, then standby, home's own state when another deck is the active one
+// (STICKY_AGENT_DECK §4.2, §4.9).
+void AuditHome()
+{
+    HomeAt(DeckState);
+    Screen("home");
+    const int pages = deck::home::Look().pages;
+    for (int page = 1; page < pages; ++page) {
+        HomeAt(DeckState);
+        TurnByDots(LV_KEY_DOWN, page);
+        router::ClearRing();
+        Settle();
+        const deck::home::Probe p = deck::home::Look();
+        const char *name = p.review != nullptr                                ? "needs-you page"
+                           : FindWords(lv_screen_active(), "Explore") != nullptr ? "sub-agent page"
+                                                                                 : "session page";
+        Screen(name);
+    }
+    HomeAt(DeckState);
+    model::SetStandby(true);
+    Settle();
+    router::ClearRing();
+    Screen("standby");
+    model::Reset();  // off standby
+    Settle();
+}
+
+// Every deck screen, opened by its route over home with the records it shows.
 void AuditScreens()
 {
     for (const Route &r : kScreens) {
-        router::PopToRoot();
-        Settle();
-        if (router::PushRoute(r.id) != ESP_OK) {
-            std::printf("screen audit: %s did not open\n", r.id);
+        HomeAt(r.state);
+        if (router::PushRoute(r.id, r.param) != ESP_OK) {
+            std::printf("screen audit: %s (%s) did not open\n", r.id, r.name);
             continue;
         }
-        Screen(r.name, r.specimen);
+        Screen(r.name, false, r.paged);
     }
 }
 
-// The status line under a screen's title, showing news as Storage says it when no card is in (router::Say).
-void AuditStatusLine()
+// The stacked status block in place of the request on view, as a request answered in the terminal leaves it (STICKY_AGENT_DECK §4.6):
+// the deck has no status line, so this is where its news stands.
+void AuditStatusBlock()
 {
-    router::PopToRoot();
-    Settle();
-    if (router::PushRoute("hw.storage") != ESP_OK) {
-        std::printf("screen audit: hw.storage did not open for the status line\n");
+    HomeAt(DeckState);
+    if (router::PushRoute(flow::kRouteRequest, "1001") != ESP_OK) {
+        std::printf("screen audit: the request did not open for its status block\n");
         return;
     }
     Settle();
-    if (router::Say(router::StatusKind::kError, "No card. Insert one to read it.") == 0) {
-        std::printf("screen audit: the status line said nothing\n");
+    model::CloseRequest(1001, model::CloseReason::kAnsweredElsewhere);
+    Settle();
+    if (FindWords(lv_screen_active(), "Answered") == nullptr) {
+        std::printf("screen audit: the request closed elsewhere showed no status block\n");
         return;
     }
-    Screen("status line");
+    Screen("request closed");
 }
 
-// The kit's overlays: the keyboard, the dialog and the select sheet, each opened from the kit page as OK opens it.
+// The deck's overlays: the time zone's select sheet over the settings and the joined network's Forget dialog over the Wi-Fi page,
+// each opened as OK opens it. The deck has no keyboard: the Mac types the network's password (STICKY_AGENT_DECK §12.1).
 void AuditOverlays()
 {
-    struct Overlay { const char *control, *name; };
-    static const Overlay kOverlays[] = {{"Password", "keyboard"}, {"Delete", "dialog"}, {"Remind me", "select sheet"}};
+    struct Overlay { const char *route, *control, *name; };
+    static const Overlay kOverlays[] = {{flow::kRouteSettings, "Time zone", "time zone sheet"}, {flow::kRouteWifi, "Studio", "forget dialog"}};
     for (const Overlay &o : kOverlays) {
-        router::PopToRoot();
+        HomeAt(DeckState);
+        router::PushRoute(o.route);
         Settle();
-        router::PushRoute("hw.display.kit");
-        Settle();
-        if (!Press(o.control)) {
-            std::printf("screen audit: the kit's %s did not open\n", o.name);
+        if (!Press(o.control) || !router::OverlayOpen()) {
+            std::printf("screen audit: the %s did not open\n", o.name);
             continue;
         }
         Measure(o.name, false);
@@ -1897,6 +2280,66 @@ int CheckRingFixture()
 
 // A disabled action button low on a screen of paper and a caption far above it, linked as its reason or not: the reason
 // metric reads 0 linked and 1 unlinked.
+// The off-scale padding's exemptions on known layouts, each on a screen of its own: a row padded 92 px left for a picture standing
+// 16 px in with 16 px after it is that picture's room; the same with words there instead, or the picture 10 px in, or nothing,
+// is an off-scale padding still; and a box padded 200 px at its foot outside any band that scrolls is one too.
+int CheckRoomFixture()
+{
+    lv_obj_t *before = lv_screen_active();
+    int bad = 0;
+    enum class Holder { kPicture, kWords, kPictureOffScale, kNothing, kTallFoot };
+    const struct { Holder holder; bool excused; const char *what; } kCases[] = {
+        {Holder::kPicture, true, "a picture 16 px in with 16 px after it"},
+        {Holder::kWords, false, "words in the room"},
+        {Holder::kPictureOffScale, false, "a picture 10 px in"},
+        {Holder::kNothing, false, "nothing in the room"},
+        {Holder::kTallFoot, false, "a 200 px foot outside a band that scrolls"},
+    };
+    for (const auto &c : kCases) {
+        lv_obj_t *scr = RingFixtureScreen();
+        lv_obj_t *row = lv_obj_create(scr);
+        lv_obj_remove_style_all(row);
+        lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);  // a plain box: a band that scrolls keeps its own room
+        lv_obj_set_pos(row, dt::kSpacingEdge, 100);
+        lv_obj_set_size(row, dt::kSpacingContent, c.holder == Holder::kTallFoot ? 300 : dt::kSpacingListRowHeight);
+        if (c.holder == Holder::kTallFoot) {
+            lv_obj_set_style_pad_bottom(row, 200, 0);
+        } else {
+            lv_obj_set_style_pad_left(row, 92, 0);
+        }
+        lv_obj_t *words = lv_label_create(row);
+        lv_label_set_text(words, "web-shop");
+        if (c.holder == Holder::kWords) {
+            lv_obj_t *stray = lv_label_create(scr);
+            lv_label_set_text(stray, "ab");
+            lv_obj_set_pos(stray, dt::kSpacingEdge + dt::kSpacingMd, 110);
+            lv_obj_set_width(stray, 60);
+        } else if (c.holder == Holder::kPicture || c.holder == Holder::kPictureOffScale) {
+            lv_obj_t *picture = lv_obj_create(scr);
+            lv_obj_remove_style_all(picture);
+            lv_obj_remove_flag(picture, LV_OBJ_FLAG_CLICKABLE);  // a picture: no words, no press
+            lv_obj_set_size(picture, 60, 48);
+            lv_obj_set_pos(picture, dt::kSpacingEdge + (c.holder == Holder::kPicture ? dt::kSpacingMd : 10), 110);
+        }
+        Settle();
+        View v;
+        v.name = "fixture";
+        const size_t metrics = s_metrics.size();
+        Capture(v);
+        CheckOneOffs(v);
+        const double off = s_metrics.size() > metrics ? s_metrics.back().value : -1;
+        s_metrics.resize(metrics);
+        if ((off == 0) != c.excused) {
+            ++bad;
+            std::printf("screen audit room fixture: FAIL %s: %g off-scale value(s), expected %s\n", c.what, off,
+                        c.excused ? "none" : "one");
+        }
+        lv_screen_load(before);
+        lv_obj_delete(scr);
+    }
+    return bad;
+}
+
 int CheckDisabledFixture()
 {
     lv_obj_t *before = lv_screen_active();
@@ -1956,7 +2399,7 @@ int CheckDisabledFixture()
 bool StartLvgl()
 {
     lv_init();
-    // LVGL's own defaults give it a 64 KB heap, and no pool it adds may be larger; the kit page alone needs megabytes, as the
+    // LVGL's own defaults give it a 64 KB heap, and no pool it adds may be larger; the deck's screens need megabytes, as the
     // firmware's PSRAM gives it: 256 more pools of 60 KB.
     constexpr size_t kPool = 60 * 1024, kPools = 256;
     alignas(16) static uint8_t heap[kPool * kPools];
@@ -1977,10 +2420,11 @@ bool StartLvgl()
     lv_indev_set_read_cb(s_keys, [](lv_indev_t *, lv_indev_data_t *data) { data->state = LV_INDEV_STATE_RELEASED; });
     lv_indev_t *finger = lv_indev_create();
     lv_indev_set_type(finger, LV_INDEV_TYPE_POINTER);
-    lv_indev_set_read_cb(finger, [](lv_indev_t *, lv_indev_data_t *data) {
+    lv_indev_set_read_cb(finger, [](lv_indev_t *indev, lv_indev_data_t *data) {
         data->point.x = s_finger_x;
         data->point.y = s_finger_y;
         data->state = s_finger_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+        if (s_touch_hook != nullptr) s_touch_hook(indev, data);
     });
     s_group = lv_group_create();
     lv_group_set_default(s_group);
@@ -2015,9 +2459,6 @@ lv_obj_t *FindWords(lv_obj_t *root, const char *words)
     return nullptr;
 }
 
-// One list screen of the hardware test, on its first page: a swipe up begun on Back turns the list to its next page and does not
-// press Back, and one down begun on the status bar turns it back (DESIGN → Layout → Paging). `first_words` are a first-page row's
-// words, found nowhere else on the screen (Buttons and buzzer's Tick is a button too, so its second row, At end).
 lv_obj_t *FindLastWords(lv_obj_t *root, const char *words)
 {
     for (int32_t i = static_cast<int32_t>(lv_obj_get_child_count(root)) - 1; i >= 0; --i) {
@@ -2026,85 +2467,91 @@ lv_obj_t *FindLastWords(lv_obj_t *root, const char *words)
     return lv_obj_check_type(root, &lv_label_class) && std::strcmp(lv_label_get_text(root), words) == 0 ? root : nullptr;
 }
 
-bool ListScreenSwipes(const char *what, const char *first_words)
+// One list screen of the deck, on its first page: a swipe up begun on the foot's button (`foot_words`: Back, Dismiss) presses nothing;
+// on a paged list it turns to the next page and one down begun at the glass's top turns it back; on the needs-you list, which never
+// pages (four rows, four requests at most), nothing turns and the at-end cue says so (DESIGN → Layout → Paging;
+// STICKY_AGENT_DECK §4.3). `first_words` are a first-page row's words, found nowhere else on the screen.
+bool ListScreenSwipes(const char *what, const char *first_words, const char *foot_words, bool paged)
 {
     lv_obj_t *screen = lv_screen_active();
     lv_obj_t *first = FindWords(screen, first_words);
-    lv_obj_t *back = FindLastWords(screen, "Back");  // the footer's, made last: the kit shows Back buttons of its own
-    if (first == nullptr || back == nullptr) {
-        std::printf("screen audit: FAIL %s: its first row or Back not found\n", what);
+    lv_obj_t *foot = FindLastWords(screen, foot_words);
+    if (first == nullptr || foot == nullptr) {
+        std::printf("screen audit: FAIL %s: its first row or %s not found\n", what, foot_words);
         return false;
     }
     const size_t depth = router::Depth();
+    const int cues = s_at_ends;
     lv_area_t at;
-    lv_obj_get_coords(back, &at);
-    Swipe(100, (at.y1 + at.y2) / 2, (at.y1 + at.y2) / 2 - 2 * dt::kTouchSwipeDistance);
-    if (router::Depth() != depth) {  // the swipe pressed Back: the screen and its rows are gone
-        std::printf("screen audit: FAIL %s's swipe up from Back pressed Back\n", what);
+    lv_obj_get_coords(foot, &at);
+    Swipe((at.x1 + at.x2) / 2, (at.y1 + at.y2) / 2, (at.y1 + at.y2) / 2 - 2 * dt::kTouchSwipeDistance);
+    if (router::Depth() != depth) {  // the swipe pressed the foot's button: the screen and its rows are gone
+        std::printf("screen audit: FAIL %s's swipe up from %s pressed %s\n", what, foot_words, foot_words);
         return false;
     }
     const bool turned = !lv_obj_is_visible(first);
+    if (!paged) {
+        if (turned || s_at_ends == cues) {
+            std::printf("screen audit: FAIL %s, which never pages — a swipe up from %s turned it %s, the at-end cue %s\n", what, foot_words,
+                        turned ? "yes" : "no", s_at_ends == cues ? "silent" : "heard");
+            return false;
+        }
+        return true;
+    }
     Swipe(kW / 2, dt::kSpacingMd, dt::kSpacingMd + 2 * dt::kTouchSwipeDistance);
     const bool back_again = lv_obj_is_visible(first);
     if (!turned || !back_again) {
-        std::printf("screen audit: FAIL %s's swipe — up from Back turned %s, down from the status bar turned back %s\n", what,
+        std::printf("screen audit: FAIL %s's swipe — up from %s turned %s, down from the glass's top turned back %s\n", what, foot_words,
                     turned ? "yes" : "no", back_again ? "yes" : "no");
         return false;
     }
     return true;
 }
 
-// The kit, on its first page with the ring on its first control: a swipe up turns to page 2 and the ring goes to that page's first
-// control, never left on one the page hides; a page with nothing to press is a stop of its own, ringed round its blocks.
-bool KitSwipeMovesRing()
+// The settings, on the first page with the ring on its first stop, Sound: a swipe up turns to page 2 and the ring goes to a stop that
+// page shows, never left on one it hides (STICKY_AGENT_DECK §4.7).
+bool SwipeMovesRing(const char *what)
 {
-    lv_group_t *group = lv_group_get_default();
+    lv_group_t *group = lvgl_display::Group();
     lv_obj_t *first = lv_group_get_obj_by_index(group, 0);
-    lv_group_focus_obj(first);
+    router::Ring(first);
     Settle();
-    const int before = hw_test::KitPageOf(first);
-    Swipe(kW / 2, 600, 600 - 2 * dt::kTouchSwipeDistance);
+    Swipe(kW / 2, kSwipeFar, kSwipeNear);
     lv_obj_t *now = lv_group_get_focused(group);
-    const bool moved = before == 0 && hw_test::s_kit.page == 1 && now != first && hw_test::KitPageOf(now) == 1;
-    bool stops = true;
-    for (int p = 0; p < hw_test::KitPageCount(); ++p) {
-        bool has = false;
-        for (uint32_t i = 0; i < lv_group_get_obj_count(group); ++i) has = has || hw_test::KitPageOf(lv_group_get_obj_by_index(group, i)) == p;
-        stops = stops && has;
-    }
-    if (!moved || !stops) {
-        std::printf("screen audit: FAIL the kit — a swipe moved the ring to the new page's first control %s, every page a stop %s\n",
-                    moved ? "yes" : "no", stops ? "yes" : "no");
-    }
-    hw_test::ShowKitPage(0);
-    lv_group_focus_obj(first);
+    const bool moved = !lv_obj_is_visible(first) && now != nullptr && now != first && lv_obj_is_visible(now);
+    Swipe(kW / 2, kSwipeNear, kSwipeFar);
+    router::ClearRing();
     Settle();
-    return moved && stops;
+    if (!moved) {
+        std::printf("screen audit: FAIL %s — a swipe up from its first stop left the ring on a stop the new page hides\n", what);
+    }
+    return moved;
 }
 
-// Every paged screen of the hardware test turns on a swipe begun anywhere on it, not only on its rows: the home (thirteen rows, six a
-// page), Buttons and buzzer (its sounds, four a page), About (its facts, six a page) and the kit (whole sections a page). Run on the home's first page, before the
-// audit pages it. A failure here fails the audit: it is a check of the firmware, not a measure.
+// Every paged list of the deck turns on a swipe begun anywhere on it, not only on its rows: the settings' rows (two pages), the Wi-Fi
+// page's facts (five a page, six facts) and the needs-you list, which never pages. Run before the audit pages them. A failure here
+// fails the audit: it is a check of the firmware, not a measure.
 int CheckListSwipes()
 {
-    bool ok = ListScreenSwipes("the home", "Display");
-    for (const auto &[route, words] : {std::pair<const char *, const char *>{"hw.buttons", devices::sound::kSounds[1].name},
-                                       std::pair<const char *, const char *>{"hw.about", "Product"},
-                                       std::pair<const char *, const char *>{"hw.display.kit", "Buttons"}}) {
-        if (router::PushRoute(route) != ESP_OK) {
-            std::printf("screen audit: FAIL %s did not open\n", route);
+    struct List { const char *route, *what, *first, *foot; bool paged; void (*state)(); };
+    const List lists[] = {{flow::kRouteSettings, "the settings", "Sound", "Back", true, DeckState},
+                          {flow::kRouteWifi, "the Wi-Fi page's facts", "192.168.1.42", "Back", true, DeckState},
+                          {flow::kRouteWaiting, "the needs-you list", "web-shop", "Dismiss", false, WaitingState}};
+    bool ok = true;
+    for (const List &l : lists) {
+        HomeAt(l.state);
+        if (router::PushRoute(l.route) != ESP_OK) {
+            std::printf("screen audit: FAIL %s did not open\n", l.route);
             ok = false;
             continue;
         }
         Settle();
-        ok = ListScreenSwipes(route, words) && ok;
-        if (std::strcmp(route, "hw.display.kit") == 0) ok = KitSwipeMovesRing() && ok;
-        while (router::Depth() > 1) {
-            router::Pop();
-            Settle();
-        }
+        ok = ListScreenSwipes(l.what, l.first, l.foot, l.paged) && ok;
+        if (std::strcmp(l.route, flow::kRouteSettings) == 0) ok = SwipeMovesRing(l.what) && ok;
+        router::PopToRoot();
+        Settle();
     }
-    if (ok) std::printf("screen audit: a swipe begun anywhere turns the home, Buttons and buzzer, About and the kit, both ways\n");
+    if (ok) std::printf("screen audit: a swipe begun anywhere turns the settings and the Wi-Fi page's facts both ways, and the needs-you list answers it at its end\n");
     return ok ? 0 : 1;
 }
 
@@ -2141,24 +2588,27 @@ int main()
     MapFaces();
     FindOffsetCb();
     // A measure that misreads a known layout would misread every screen.
-    if (CheckFixture() != 0 || CheckRingFixture() != 0 || CheckDisabledFixture() != 0) return 1;
+    if (CheckFixture() != 0 || CheckRingFixture() != 0 || CheckDisabledFixture() != 0 || CheckRoomFixture() != 0) return 1;
     PrepareOutput();
 
-    // The hardware test's home, `hw.home`, as the root, and its routes: the app's own home is the agent deck's, which tests/host/
-    // deck_screens_lvgl_test.cpp checks, so the audit's "home" is the list of the test screens it has always measured.
-    hw_test::Install();
+    // The deck as the firmware starts it: home claimed and its routes registered in a kBoardUp step, then the app's home as the root,
+    // which opens on the startup screen. The deck's elapsed words count on LVGL's tick, which the audit drives.
+    agent_deck::Install();
     app_hooks::Seal();
     app_hooks::RunBoot(app_hooks::Phase::kBoardUp);
-    const router::Route *hardware_home = router::FindRoute("hw.home");
-    if (hardware_home == nullptr || router::SetRoot(hardware_home->make(nullptr)) != ESP_OK) {
-        std::printf("screen audit: the hardware test's home did not build\n");
+    model::SetClock(nullptr);
+    if (router::SetRoot(screen_home::Make()) != ESP_OK) {
+        std::printf("screen audit: the deck's home did not build\n");
         return 1;
     }
     Settle();
-    if (CheckListSwipes() != 0) return 1;  // on the home's first page, before the audit pages it
-    Screen("home");
+    Screen("startup");  // within its 2 s hold
+    deck::home::HandOver();
+    Settle();
+    if (CheckListSwipes() != 0) return 1;  // on each list's first page, before the audit pages it
+    AuditHome();
     AuditScreens();
-    AuditStatusLine();
+    AuditStatusBlock();
     AuditOverlays();
     router::PopToRoot();
     Settle();

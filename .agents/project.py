@@ -60,7 +60,7 @@ CODE_PATHS = ("main/", "components/", "tests/", "CMakeLists.txt", "sdkconfig.def
 #   Mobile:  ("ios/*/Views/", "android/app/src/main/res/", "lib/widgets/", "lib/screens/")
 #   ESP-IDF with LVGL: ("components/app_shell/screen_*", "components/ui_*/", "components/<feature>/*_screen.cpp")
 UI_PATHS = ("components/app_shell/screen_*", "components/ui/", "components/widgets/", "components/lvgl_display/",
-            "components/hw_test/", "components/agent_deck/", "components/mascot_voice/", "components/power_leave/")
+            "components/agent_deck/", "components/mascot_voice/", "components/power_leave/")
 
 # The design brief at the repo root: the product's principles and every design token by role, with its value per
 # theme (DESIGN.md is the template's demo). The ui-designer and design-system skills read it first; the design check
@@ -319,8 +319,8 @@ CHECKS = {
 JUDGES = {}
 
 # Claude's mascot on this glass: what the portable mascot-animation skill and the mascot-animator read of the host
-# (the skill's SKILL.md → The host's side; its scripts/host_config.py). A path left None is not built yet: the demo
-# page's backdrop comes with the page (the page: docs/STICKY_DESIGN_TOKENS.md §13). A draft of a role not yet in the
+# (the skill's SKILL.md → The host's side; its scripts/host_config.py). A path left None is not built yet: a backdrop
+# is a shot of the deck's page the mascot stands on (tests/bench/screenshot.py), where a move is judged (STICKY_DESIGN_TOKENS §13). A draft of a role not yet in the
 # token header points MASCOT_THEME_H at a header holding it.
 MASCOT = {
     "glass": "flipbook",   # e-paper: a move is its key poses, each held one partial refresh (MASCOT §6)
@@ -343,7 +343,7 @@ MASCOT = {
         "#F8F8F8": ("....", "....", "....", "#..."),  # scale.sparse, one black pixel in sixteen
     },
     "frames_h": "components/widgets/src/internal/mascot_frames.h",  # the agent deck's, ported as it is
-    "backdrop": None,      # a shot of the page the mascot stands on, with the demo page
+    "backdrop": None,      # a shot of the deck's page the mascot stands on, none saved yet
     # The buzzer's note rules (sound_rules.h) and the moments (sounds.h), header-only: render_sounds.sh renders them as
     # the coil's square, a track at frame_ms a frame (MASCOT §6).
     "synth_kind": "buzzer",
