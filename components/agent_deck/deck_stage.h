@@ -36,7 +36,7 @@ public:
     void Ask(widgets::MascotMove move);
     // The agent's limit hit while it types: a faceplant first, then `move`.
     void Fall(widgets::MascotMove move);
-    // `reaction` once, then `move`: a request allowed, a session finished, an agent that joined.
+    // `reaction` once, then `move`: an answer given, a session finished, an agent that joined.
     void React(widgets::MascotMove reaction, widgets::MascotMove move);
     // The look-around from its start, then rest: a request that timed out.
     void Look();

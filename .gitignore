@@ -14,7 +14,6 @@
 
 # Build output and dependencies — trim or extend to your stack, and keep GENERATED in .agents/project.py in step.
 build/
-dist/
 out/
 coverage/
 node_modules/

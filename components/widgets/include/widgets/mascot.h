@@ -72,7 +72,7 @@ enum class MascotMove : uint8_t {
     kHello, // the wave's first hand, once, then on to the next — the deck's entrance
     kSkip,  // skipping out to the left, across to the right and home, once — a reaction: a new agent arrived
     kSpin,  // a jump with a whole turn in the air, landing arms up in a puff of dust, once — a reaction: a request
-            // allowed, the 5-hour share at 50 %
+            // or question answered, the 5-hour share at 50 %
     kDust,  // two bounces, arms up, a puff of dust at each landing, once — a reaction: a sub-agent finished
     kFaceplant, // from the typing: nodding off, face down on the laptop, flapping and kicking, up, a head shake, then
                 // the laptop put away, once, theme::kMascotFaceplantMs — the plan's usage limit stopped his turn

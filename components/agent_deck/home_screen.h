@@ -36,6 +36,9 @@ struct Probe {
 Probe Look();
 // Ends the startup screen now, as its hold does: the carousel is built in its place. A test's and the bench's way past the 2 s.
 void HandOver();
+// Whether home is what the glass shows and the person is in no task on it: the carousel or standby's page built, nothing over it,
+// not the startup screen, and the page dots not open for turning.
+bool OnView();
 // The deck going to sleep (true): the mascot at rest; awake again (false): the page's move from its start (STICKY_AGENT_DECK §13).
 void Rest(bool on);
 

@@ -109,9 +109,9 @@ protected:
     }
 
     // The answer taken or dismissed: leaves where AGENT_DECK 4.7 says.
-    void Done(bool allowed, size_t others)
+    void Done(bool answered, size_t others)
     {
-        flow::Leave(agent_, from_list_, others, allowed);
+        flow::Leave(agent_, from_list_, others, answered);
     }
 
     // The request closed elsewhere, on view: the closed page takes this screen's place, as one change of the glass.
@@ -231,7 +231,7 @@ private:
     void Give(bool allow)
     {
         model::Answer(id_, allow);
-        Done(allow, model::QueueCount());
+        Done(true, model::QueueCount());  // Allow or Deny: an answer, so the spin plays
     }
     static void OnDeny(lv_event_t *e) { static_cast<Request *>(lv_event_get_user_data(e))->Give(false); }
     static void OnAllow(lv_event_t *e) { static_cast<Request *>(lv_event_get_user_data(e))->Give(true); }
@@ -434,7 +434,7 @@ private:
             return;
         }
         model::AnswerQuestion(self->id_, self->part(), chosen);
-        self->Done(false, model::QueueCount());
+        self->Done(true, model::QueueCount());  // an answer, so the spin plays
     }
 
     bool multi_ = false;

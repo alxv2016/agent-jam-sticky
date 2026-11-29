@@ -182,6 +182,54 @@ lv_obj_t *NewStatusBar(lv_obj_t *parent, const char *title)
     return bar;
 }
 
+// How far a font's glyphs stand past its line box, above or below: Latin's accented capitals rise above ASCII's line,
+// which make_fonts.sh keeps (STICKY_DESIGN_TOKENS §3). Read once per font from its own table, and cached.
+static int32_t Overshoot(const lv_font_t *font)
+{
+    struct Seen {
+        const lv_font_t *font;
+        int32_t px;
+    };
+    static Seen seen[24] = {};
+    for (const Seen &s : seen) {
+        if (s.font == font) {
+            return s.px;
+        }
+    }
+    const int32_t ascent = lv_font_get_line_height(font) - font->base_line;  // the line's top over the baseline
+    int32_t over = 0;
+    for (uint32_t c = 0x20; c <= 0x17F; ++c) {
+        lv_font_glyph_dsc_t dsc{};
+        if (font->get_glyph_dsc != nullptr && font->get_glyph_dsc(font, &dsc, c, 0)) {
+            over = LV_MAX(over, dsc.ofs_y + dsc.box_h - ascent);  // above the line
+            over = LV_MAX(over, -dsc.ofs_y - font->base_line);   // below it
+        }
+    }
+    for (Seen &s : seen) {
+        if (s.font == nullptr) {
+            s = {font, over};
+            break;
+        }
+    }
+    return over;
+}
+
+// A label's redraw takes in what its glyphs draw past its box, so a changed word leaves no accent behind on the glass. Only
+// labels NewLabel makes or FitLineBox(label, role) fits get it: a font changed without a refit keeps the old room, since a
+// text-font style does not refresh the ext draw size. The cache above is LVGL's task's alone, so it takes no lock.
+static void OnLabelExtDraw(lv_event_t *e)
+{
+    lv_obj_t *label = lv_event_get_target_obj(e);
+    lv_event_set_ext_draw_size(e, Overshoot(lv_obj_get_style_text_font(label, LV_PART_MAIN)));
+}
+
+static void RoomForGlyphs(lv_obj_t *label)
+{
+    lv_obj_remove_event_cb(label, OnLabelExtDraw);  // once a label, however often it is fitted
+    lv_obj_add_event_cb(label, OnLabelExtDraw, LV_EVENT_REFR_EXT_DRAW_SIZE, nullptr);
+    lv_obj_refresh_ext_draw_size(label);
+}
+
 lv_obj_t *NewLabel(lv_obj_t *parent, Type role, const char *text, bool secondary)
 {
     lv_obj_t *label = lv_label_create(parent);
@@ -191,6 +239,7 @@ lv_obj_t *NewLabel(lv_obj_t *parent, Type role, const char *text, bool secondary
     lv_obj_set_style_text_color(label, Level(secondary ? dt::kColorTextSecondary : dt::kColorTextPrimary), 0);
     lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_width(label, lv_pct(100));
+    RoomForGlyphs(label);
     return label;
 }
 
@@ -204,6 +253,7 @@ void QuietWords(lv_obj_t *label)
 void FitLineBox(lv_obj_t *label, Type role)
 {
     FitLineBox(label, static_cast<int32_t>(LineBox(role)));
+    RoomForGlyphs(label);
 }
 
 lv_obj_t *NewDivider(lv_obj_t *parent)

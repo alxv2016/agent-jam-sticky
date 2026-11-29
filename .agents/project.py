@@ -104,8 +104,9 @@ UX_STRINGS = {"paths": (), "baseline": 0,
 TOKEN_FILES = ("components/design_tokens/include/design_tokens.h",)
 
 # Files a build or a tool writes. Never committed — the pre-commit hook refuses them — and the guard asks before an
-# agent edits one. Keep these in .gitignore as well.
-GENERATED = ("build/", "dist/", "out/", "coverage/", ".cache/", "node_modules/", ".venv/", "__pycache__/",
+# agent edits one. Keep these in .gitignore as well. `dist/` is not one: the browser release is committed, written
+# by the launchpad-dist skill's make_dist.py and served from `main` (APP_ARCHITECTURE §9).
+GENERATED = ("build/", "out/", "coverage/", ".cache/", "node_modules/", ".venv/", "__pycache__/",
              "managed_components/", "sdkconfig", "sdkconfig.old",  # these three: ESP-IDF's
              "storybook-static/", "playwright-report/", "test-results/", "blob-report/", "*.tsbuildinfo")  # the web's
 
@@ -305,6 +306,12 @@ CHECKS = {
               "counts": True},
     "sticky-selftest": {"run": ["python3", ".agents/skills/sticky-hardware/scripts/sticky_check.py", "--test"],
                         "when": (".agents/skills/sticky-hardware/",)},
+    # The browser release: dist/ against its manifest — each part's size and hash, the Launchpad TOML, both READMEs, no
+    # firmware change since its commit; passes while no dist/ exists (APP_ARCHITECTURE §9, the launchpad-dist skill).
+    "dist": {"run": ["python3", ".agents/skills/launchpad-dist/scripts/make_dist.py", "--check"],
+             "when": ("dist/", ".agents/skills/launchpad-dist/", "README.md")},
+    "dist-selftest": {"run": ["python3", ".agents/skills/launchpad-dist/scripts/make_dist.py", "--test"],
+                      "when": (".agents/skills/launchpad-dist/",)},
     # The host tests: the firmware's pure logic (glass_rules.h, swipe_rules.h) and the swipe against LVGL's own sources,
     # built and run with the computer's own compiler, no board and no ESP-IDF — the build-run-test skill.
     "host": {"run": ["bash", "tests/host/run.sh"],

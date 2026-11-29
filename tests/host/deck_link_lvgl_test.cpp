@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "../../components/agent_deck/deck_glyphs.h"
 #include "../../components/agent_deck/deck_link.h"
 #include "../../components/agent_deck/deck_model.h"
 #include "../../components/agent_deck/deck_rules.h"
@@ -217,6 +218,42 @@ void TestRecords()
     Check(model::FindAgent(2) == nullptr, "a remove takes the agent off the deck");
 }
 
+// The words folded to what the glass draws (deck_glyphs.h): kept when the fonts hold them, a stand-in or nothing when not.
+std::string Folded(const char *in)
+{
+    std::string s = in;
+    glyphs::Fold(s.data());
+    return s.c_str();
+}
+
+void TestGlyphs()
+{
+    std::printf("glyphs\n");
+    Check(Folded("Zoë’s “café” — €5 • ok…") == "Zoë’s “café” — €5 • ok…", "Latin, curly quotes, dashes, € and the ellipsis stay");
+    Check(Folded("a → b ← c ⇒ d") == "a -> b <- c => d", "arrows become their ASCII");
+    Check(Folded("x ≥ 2 ≤ 9 ≠ 3") == "x >= 2 <= 9 != 3", "comparisons become their ASCII");
+    Check(Folded("✓ tests pass 🚀") == "tests pass ", "a check mark and an emoji are dropped, with the space after the first");
+    Check(Folded("✗ failed") == "x failed", "a cross is an x");
+    Check(Folded("日本") == "??", "a script the font lacks is ?");
+    Check(Folded("a\xC3") == "a?" && Folded("\x80" "b") == "?b", "a broken byte is ?");
+    Check(Folded("line\n\tnext") == "line\n\tnext", "newlines and tabs stay");
+    Check(Folded("one\r\ntwo") == "one\ntwo" && Folded("a\x07" "b") == "ab", "a carriage return and other controls are dropped");
+    Check(Folded("co\xC2\xADop") == "coop" && Folded("\xC4\xB2" "sselmeer") == "IJsselmeer" && Folded("\xC5\xBF") == "s",
+          "the six the font lacks in its ranges: the soft hyphen dropped, IJ and the long s spelled");
+    Check(Folded("\xE0\x81\xA0") == "???" && Folded("\xC0\xAF") == "??", "an overlong is ?, never the character it hides");
+    Check(Folded("\xED\xA0\x80") == "???", "a surrogate is ?");
+    Check(Folded("\xF5\x80\x80\x80") == "????" && Folded("\xFF\xB8\x80") == "???", "a lead byte past F4 is ?");
+    Check(Folded("\xF4\x90\x80\x80") == "????" && Folded("\xF0\x9F\x9A\x80!") == "!", "past U+10FFFF is ?; a real emoji is dropped");
+    // On arrival: the shown words are folded; a request's body and a question's options too.
+    Feed(R"({"type":"agent","id":9,"parent":0,"name":"deploy → prod ✅","state":"working"})");
+    const model::Agent *a = model::FindAgent(9);
+    Check(a != nullptr && std::strcmp(a->name, "deploy -> prod ") == 0, "an agent's name is folded as it arrives");
+    Feed(R"({"type":"question","id":31,"agent":9,"part":0,"tool":"Pick","question":"Ship it? 🚢","multi":false,"options":["Yes ✓","No ✗"]})");
+    const model::Item *q = model::FindItem(31);
+    Check(q != nullptr && q->question == "Ship it? " && q->options[0] == "Yes " && q->options[1] == "No x", "a question's words and options too");
+    Feed(R"({"type":"remove","id":9})");
+}
+
 void TestDropped()
 {
     std::printf("lines dropped\n");
@@ -341,6 +378,7 @@ int main()
     TestSleepDue();
     TestWokeBy();
     TestRecords();
+    TestGlyphs();
     TestDropped();
     TestRole();
     TestAnswers();

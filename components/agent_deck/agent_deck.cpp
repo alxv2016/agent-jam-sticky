@@ -101,9 +101,22 @@ void SoundChange(const model::Change &change)
     devices::Play(WordOf(next));
 }
 
+// A request answered in the terminal while home or the needs-you list is on view: its closed page, `Answered` / `in the terminal`,
+// with the spin, then back to what it covered (the person, 2026-11-29; STICKY_AGENT_DECK §4.6). A request on view shows its own;
+// over the settings, the Wi-Fi page or a sheet nothing interrupts. Pushed after the change has gone round, never inside it.
+void ShowAnsweredElsewhere(void *)
+{
+    if (!router::OverlayOpen() && (home::OnView() || WaitingOnView())) {
+        router::PushRoute(flow::kRouteClosed, "answered");
+    }
+}
+
 // The sound setting is the whole buzzer's: off mutes every sound the glass makes, the press tick included (STICKY_AGENT_DECK §4.7).
 void OnModel(const model::Change &change, void *)
 {
+    if (change.event == model::Event::kRequestClosed && change.reason == model::CloseReason::kAnsweredElsewhere) {
+        lv_async_call(ShowAnsweredElsewhere, nullptr);
+    }
     if (change.event == model::Event::kSound) {
         devices::SetMuted(!model::SoundOn());
     }

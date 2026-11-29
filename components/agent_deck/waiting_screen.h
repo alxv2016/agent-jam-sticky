@@ -10,5 +10,7 @@
 namespace agent_deck {
 
 std::unique_ptr<router::Screen> WaitingScreen();
+// Whether the needs-you list is entered and nothing covers it.
+bool WaitingOnView();
 
 }  // namespace agent_deck

@@ -120,7 +120,7 @@ The mascot's voice (`components/mascot_voice`) and the way the board leaves (`co
 
 **The foot** is the bridge link, an indicator on the left edge with no box, no hit area and no place in the group. The Wi-Fi, sound, settings and power icon buttons stand flush right, `spacing.sm` apart, Power last at the right edge. The page dots stand centred `spacing.md` over it, hidden while only the overview shows. The sound toggle is the same tonal tile on and off, its glyph alone the state — the speaker with waves or with a slash (the person, 2026-11-26: "it shouldn't change color"). It flips `model::SoundOn` — the setting the settings' Sound row shares — and the whole buzzer follows it. Off, `devices::SetMuted` silences every sound: the press tick, the ten words and the mascot's voice. Wi-Fi and Settings push `deck.wifi` and `deck.settings` (§4.7, §4.8). **Power** is the same tonal icon button as they are, named `Turn off`, a stop in the foot's walk, and turns the deck off at once with no confirmation (§4.10).
 
-**Events the mascot answers**, where the person is looking. A skip answers an agent that joins (the overview, never the first). A celebrate answers a session finishing (the overview). A dust jump answers a sub-agent finishing (its session's page). A spin answers the 5-hour share crossing 50 % (the overview) and a request being allowed (the asking agent's page, as home comes back).
+**Events the mascot answers**, where the person is looking. A skip answers an agent that joins (the overview, never the first). A celebrate answers a session finishing (the overview). A dust jump answers a sub-agent finishing (its session's page). A spin answers the 5-hour share crossing 50 % (the overview) and an answer given on the deck — Allow, Deny or a question's answer, never a Dismiss — on the asking agent's page as home comes back (§5.1).
 
 ### 4.3 The needs-you list
 
@@ -138,7 +138,7 @@ When the question and its cards run past the room they turn by page together, wh
 
 ### 4.6 The closed-request page
 
-**The mascot in the home view's place and under it the stacked status block — `Answered` / `in the terminal`, `Timed out` / `before an answer came`; no control, no clock.** It appears in place of the request on view, as one change of the glass, when the request closes elsewhere; the route `deck.closed` shows it alone. The spin begins so that it ends on the rest pose as the page leaves, `motion.answered-hold`, 2.3 s, after it appears. The look-around from its start is asked to rest so the eyes are home as it leaves at `motion.timed-out-hold`, 1.8 s (DESIGN → Exceptions → Timed leaves). A press and a hold do nothing meanwhile. It leaves where §5 says. A close in the terminal sets no allow, so no second spin follows.
+**The mascot in the home view's place and under it the stacked status block — `Answered` / `in the terminal`, `Timed out` / `before an answer came`; no control, no clock.** It appears in place of the request on view, as one change of the glass, when the request closes elsewhere; the route `deck.closed` shows it alone. A request answered in the terminal while home or the needs-you list is on view pushes that route, `Answered`, over them, and it goes back to what it covered (`ShowAnsweredElsewhere` in `agent_deck.cpp`; the person, 2026-11-29). Over the settings, the Wi-Fi page, an open sheet or home's page dots open for turning, nothing interrupts (`home::OnView`). The spin begins so that it ends on the rest pose as the page leaves, `motion.answered-hold`, 2.3 s, after it appears. The look-around from its start is asked to rest so the eyes are home as it leaves at `motion.timed-out-hold`, 1.8 s (DESIGN → Exceptions → Timed leaves). A press and a hold do nothing meanwhile. It leaves where §5 says. A close in the terminal sets no allow, so no second spin follows.
 
 ### 4.7 The settings
 
@@ -225,9 +225,10 @@ Body text, which wraps, and every other line keep what they had: the state chip,
 
 | | Leaves to |
 | --- | --- |
-| No other waiting | Home, on the asking agent's page; a request allowed there plays the spin |
+| No other waiting | Home, on the asking agent's page; an answer given there — Allow, Deny or a question's answer, never a Dismiss — plays the spin (the person, 2026-11-29: "Every answer") |
 | Others waiting, opened from home | The needs-you list, in place of the request |
 | Others waiting, opened from the list | Back to the list; with none left, home on the agent's page |
+| Answered in the terminal, pushed over home or the list (§4.6) | Back to what it covered |
 
 Home reads what is left for it (`flow::TakeReturn`) as it comes back, so an agent's page the person never asked for is never shown.
 
@@ -271,11 +272,11 @@ The deck's home is the root. A fresh screen's first `key` only shows the ring (A
 
 ## 6. The mascot and its sounds
 
-**A page's mascot plays its state's move, looping, in front of everything; the overview's stands for every agent.** The overview jumps while anyone needs you, else types while anyone works, else idles. A page plays by state. Working types. Needs you hops or waves in turns. Done finishes or celebrates by a coin the page keeps (a turn the plan's limit ended idles). Idle and a previous chat idle in the faded greys (`rules::OverviewMove`, `rules::AgentMove`). A page turned to starts its move from its start; a record on the page asks for the next move and the one playing finishes first; a reaction plays once between. While a move plays, the stage drifts the mascot with the dither's phase (`lvgl_display::DitherPhase`), one of `layout::kMascotDrift`'s four offsets, a pixel at most, as the move's frames run; a mascot at rest, or on a covered screen, is back in its place — the closed page's after its spin (STICKY_DESIGN_TOKENS §4.1; the person, 2026-11-27).
+**A page's mascot plays its state's move, looping, in front of everything; the overview's stands for every agent.** The overview plays the needs-you move while anyone needs you (the person, 2026-11-29), else types while anyone works, else idles. A page plays by state. Working types. Needs you hops or waves in turns. Done finishes or celebrates by a coin the page keeps (a turn the plan's limit ended idles). Idle and a previous chat idle in the faded greys (`rules::OverviewMove`, `rules::AgentMove`). A page turned to starts its move from its start; a record on the page asks for the next move and the one playing finishes first; a reaction plays once between. While a move plays, the stage drifts the mascot with the dither's phase (`lvgl_display::DitherPhase`), one of `layout::kMascotDrift`'s four offsets, a pixel at most, as the move's frames run; a mascot at rest, or on a covered screen, is back in its place — the closed page's after its spin (STICKY_DESIGN_TOKENS §4.1; the person, 2026-11-27).
 
 **A walk or a skip stays on the glass** (the person, 2026-11-28, on the V2.0: "Looks great"): from home the way it picked at random to a wall half a cell inside the glass's edge, a stop, a look back and a turn, across to the other wall, the same, and home — `route_at` in `mascot.cpp`. The walk is 8.3 s and the skip 6.2 s (`kMascotWalkMs`, `kMascotSkipMs`). The skip no longer trips: the trip's reach does not fit between the walls (`kMascotTrips` off).
 
-**A new move is judged where it plays, on the deck's screens, brought by `mock`** (the person, 2026-11-28); no demo page plays it apart.
+**A new move is judged where it plays, on the deck's screens, brought by `mock`** (the person, 2026-11-28).
 
 **On standby it idles in its column, silent** (`kIdleInPlace`: no walk and no skip across Connect, and none of its moments is told to the buzzer).
 
@@ -291,6 +292,8 @@ The deck's home is the root. A fresh screen's first `key` only shows the ring (A
 
 | Decision | Why | Alternatives that don't work, and why |
 | --- | --- | --- |
+| The agent deck's Battery page (its water), its Dither page and its sound volume are not ported; Battery is a reading on its settings row, and Sound is on or off | The person's decision, 2026-11-29: "it makes sense not to port these because of the e-ink display and no speaker" — water that moves would be a refresh a frame, the dither page is the LCD's, and the buzzer plays at one level | A page of moving water, which the glass draws only as ghosting partials; a volume the buzzer cannot give |
+| The kit's widgets no deck screen uses — the checkbox and radio rows, the roller, the horizontal pager, the carousel and the rest — stay in `components/widgets` | The person's decision, 2026-11-29: "they are part of our ui kit and can be used in future features" | Removing them with the hardware test, which would leave a future feature to build them again |
 | The mascot and the needs-you list's avatars loop while their screen is up and rest when the device sleeps | The person's decision, 2026-11-26: "it will rest during when the device sleeps"; the glass is judged on the V2.0 at its sign-off for the sheet and the swipe, and on a V1.0 ("V1 is fine glass looks fine"). The cost stands: the list's avatars make about 6 to 11 frames a cycle, a cycle begun every 3 s, so a full refresh about every 11 s on the V1.0 while the list is up (§4.3) | A rest after a time takes the mascot's life off a screen the person is looking at; a rest only at sleep needs no timer of its own |
 | A stepped line rests `motion.marquee-rest`, 4 s, before its first step | The person's decision, 2026-11-26: "let's do 4s", as the token and the approved draft's text say | 5 s, as the draft's GIF held, makes the first step a beat late against its words |
 | The question's Send is never disabled; pressed with no pick it sounds `sound.error` and rings the first answer | The person's decision, 2026-11-26: DESIGN → Components → States → Disabled asks a reason in words, and the footer has no room for one under Send | A disabled Send with no reason breaks that rule; a reason line under Send runs off the glass; a reworded question line is not the deck's |

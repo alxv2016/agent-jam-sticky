@@ -150,9 +150,9 @@ void TestRulesPages()
 void TestRulesMoves()
 {
     uint16_t out[12];
-    Check(rules::OverviewMove(1, 2) == MascotMove::kJump && rules::OverviewMove(0, 2) == MascotMove::kWork &&
+    Check(rules::OverviewMove(1, 2) == MascotMove::kNeedsYou && rules::OverviewMove(0, 2) == MascotMove::kWork &&
               rules::OverviewMove(0, 0) == MascotMove::kIdle,
-          "the overview's mascot: jump while anyone needs you, else work, else idle");
+          "the overview's mascot: hops or the wave while anyone needs you, else work, else idle");
     using S = model::AgentState;
     Check(rules::AgentMove(S::kWorking, false, false, false) == MascotMove::kWork &&
               rules::AgentMove(S::kNeedsYou, false, false, false) == MascotMove::kNeedsYou,

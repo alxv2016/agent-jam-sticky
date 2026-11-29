@@ -1797,7 +1797,7 @@ support, Not applicable, with a reason on every row. A closed device is rated by
 | 4.1.2 Name, role, value | Not applicable | Closed software with no assistive technology (EN 301 549 11.4.1.2.2); state is drawn |
 | 4.1.3 Status messages | Not applicable | EN 301 549 11.4.1.3.2; the status line and its sounds are good design, not a claim |
 | WCAG 2.2.2 Pause, stop, hide: stepped lines | Supports | A stepped line (Exceptions → Stepped lines on the deck's screens) stops itself: after its three passes, about 51 s for a 62-character line, it stands at its start in whole words, no dots, a line in a control and a reading alike, and moves again only when its words change, its page is turned to or shown again, or its control is focused or pressed. Nothing on a page stepped keeps moving for ever (the person's decision, 2026-11-26) |
-| WCAG 2.2.2 Pause, stop, hide: Claude's mascot | Partially supports | Claude's mascot loops its move for as long as its screen is up and rests when the device sleeps (Exceptions → Claude's mascot on the deck's screens); the person cannot pause it otherwise |
+| WCAG 2.2.2 Pause, stop, hide: Claude's mascot | Partially supports | Claude's mascot loops its move for as long as its screen is up and rests when the device sleeps (Exceptions → Claude's mascot on the deck's screens); the person cannot pause it otherwise. The device takes no reduced-motion setting: "reduced motion is a web thing we're not going to adopt that on embedded device" (the person, 2026-11-29) |
 | EN 301 549 5.1.3.1 Non-visual access | Does not support | No speech or tactile output; the buzzer sounds event tones only, with no labels. 5.1.3.2 to 5.1.3.16 follow: not applicable |
 | EN 301 549 5.1.4 Closed functionality: text size | Partially supports | The smallest role is `caption`, 26 px; the visual angle at a stated viewing distance is not computed (Open items → The viewing distance) |
 | EN 301 549 5.1.5 Visual identification of audio | Partially supports | Every outcome sound has words on the glass, but two. A press's tick and the end-of-list double tick have nothing on it (Open items → A press answered without sound). A question's Send pressed with no pick sounds `sound.error` with the ring on the first answer and no words (the person, 2026-11-26). The deck's four news sounds have their words on the screen that shows the news, and sound under any screen but standby |
@@ -1935,9 +1935,11 @@ A one-line field too long for its room rests, then moves along its words in step
 Three of the agent deck's screens leave by themselves.
 
 - **What:** the startup screen stays up `motion.startup-hold`, 2 s, counted from its first frame on the glass, while its mascot says hello — one hand's wave — then hands over to the home view. A request closed elsewhere — answered in the terminal, or timed out before an answer came — shows "Answered" for `motion.answered-hold`, 2.3 s, or
-  "Timed out" for `motion.timed-out-hold`, 1.8 s, then goes back to where the request came from. It is against Motion → Nothing
+  "Timed out" for `motion.timed-out-hold`, 1.8 s, then goes back to where the request came from. A request answered in the
+  terminal while home or the needs-you list is on view shows the same "Answered" page over them. It goes back to what it
+  covered (the person, 2026-11-29). An open sheet, or home's page dots open for turning, holds it off. It is against Motion → Nothing
   leaves on a timer, Accessibility → No time limits (WCAG 2.2.1) and Do's and Don'ts' "don't time anything to leave".
-- **Why:** the person's decisions, 2026-11-25, on the deck's own timings: the two holds match the length of the mascot's move that plays on each (the deck's closed-request screens), and the startup's 2 s is the deck's. The startup screen asks for nothing and waits on nothing. A request closed elsewhere reports something that already happened on the Mac, which no press here could change. The next screen the person needs is the one the request came from.
+- **Why:** the person's decisions, 2026-11-25, on the deck's own timings: the two holds match the length of the mascot's move that plays on each (the deck's closed-request screens), and the startup's 2 s is the deck's. The startup screen asks for nothing and waits on nothing. A request closed elsewhere reports something that already happened on the Mac, which no press here could change. The next screen the person needs is the one the request came from, or the one the page covered. Over home or the list the page takes nothing from what the person is doing. Neither holds a task when the page shows, and the ring stands where it stood when the page goes.
 - **Where it stops:** these three screens and no others. Nothing the person needs expires, since no task is open on any of them and what they say is also on the screen that follows (the agent's page no longer lists the request). No other message or screen leaves on a timer. A masked field's last character is its own exception (A password's last character).
 
 ### Quiet words
@@ -2049,5 +2051,5 @@ The chosen option of a select sheet is marked by the check, without its word.
 - **Whether a 2 px hairline and `caption` at 26 px read from a metre away** — on a V1.0 and a V2.0 board.
 - **How many times a full refresh flashes**, against WCAG's three a second.
 - **Press-to-start and press-to-stop recording** beside the hold.
-- **A larger text setting**, and the glyph ranges every string needs.
+- **A larger text setting.**
 - **A wait's sound, and an ignored press's** — whether either gets one of the ten words, or stays the tick alone.

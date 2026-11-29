@@ -1981,7 +1981,7 @@ int32_t idle_skip_trip(uint32_t since, uint32_t stretch, int dir, int32_t stoppe
 }
 
 /*
- * THE SPIN — a request allowed, or the 5-hour share reaching 50 %: a squat wind-up held a beat; the launch, stretched;
+ * THE SPIN — an answer given on the deck, or the 5-hour share reaching 50 %: a squat wind-up held a beat; the launch, stretched;
  * in the air a whole turn to his left, the legs tucked, kSpinViewMs a view — three-quarter, side, back three-quarter,
  * back, and mirrored round to the front (kTurnViews); falling stretched; the impact slammed flat, the arms flung up, ^
  * ^, dust kicked up at his feet; bounced back up off it, down again squashed, a long elastic settle — the developer's
@@ -4885,7 +4885,7 @@ void begin(Motion *motion, const MascotPlay &play)
     lv_anim_set_values(&a, 0, static_cast<int32_t>(period(move)));
     lv_anim_set_duration(&a, period(move));
     lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
-    lv_anim_start(&a);  // a11y-exception: the mascot moves only where a page plays it — the agent deck's screens, the person's ask — each move ending on rest; Agent Jam Sticky has no reduced-motion setting yet, and its branch, the move's end pose alone (MASCOT §6), is STICKY_DESIGN_TOKENS §8's open item
+    lv_anim_start(&a);  // a11y-exception: the mascot moves only where a page plays it — the agent deck's screens, the person's ask — each move ending on rest; the device takes no reduced-motion setting, the person's decision (DESIGN → Accessibility)
     tick_cb(motion, 0);
 }
 

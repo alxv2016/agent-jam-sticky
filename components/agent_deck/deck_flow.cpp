@@ -74,10 +74,10 @@ void OpenWaiting()
     }
 }
 
-void Leave(uint16_t agent, bool from_list, size_t others, bool allowed)
+void Leave(uint16_t agent, bool from_list, size_t others, bool answered)
 {
     // Home comes back on the asking agent's page whenever it comes back: with the list still up, when the last request leaves.
-    s_return = {true, agent, allowed};
+    s_return = {true, agent, answered};
     switch (rules::LeaveFor(from_list, others)) {
     case rules::LeaveTo::kAgentPage:
         router::PopToRoot();
@@ -100,9 +100,9 @@ Return TakeReturn()
     return taken;
 }
 
-void SetReturn(uint16_t agent, bool allowed)
+void SetReturn(uint16_t agent, bool answered)
 {
-    s_return = {true, agent, allowed};
+    s_return = {true, agent, answered};
 }
 
 void ClearReturn()

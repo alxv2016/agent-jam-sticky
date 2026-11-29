@@ -20,6 +20,8 @@ namespace {
 using namespace layout;
 using ui::Type;
 
+bool s_on_view = false;  // entered and not covered: OnEnter to OnExit
+
 // The agents' avatars in the rows: the mascot at 6 px a cell, 60 x 48, in the row's left, the words after it.
 constexpr int32_t kAvatarCell = dt::kSpacingMascotCell / 4;  // a quarter of the home mascot's cell: 6 px
 static_assert(dt::kSpacingMascotCell % 4 == 0, "the avatar's cell is a whole quarter of the mascot's");
@@ -48,6 +50,7 @@ public:
 
     void OnEnter() override
     {
+        s_on_view = true;
         subscription_ = model::Subscribe(OnModel, this);
         tick_ = lv_timer_create(OnTick, design_tokens::kMotionSelfUpdateDelayMs, this);
         // The avatars' idle cycle begins from here, and is heard as the carousel's mascot is: the sound setting (STICKY_AGENT_DECK §4.3).
@@ -62,6 +65,7 @@ public:
 
     void OnExit() override
     {
+        s_on_view = false;
         if (subscription_ != 0) {
             model::Unsubscribe(subscription_);
             subscription_ = 0;
@@ -376,6 +380,11 @@ private:
 std::unique_ptr<router::Screen> WaitingScreen()
 {
     return std::make_unique<Waiting>();
+}
+
+bool WaitingOnView()
+{
+    return s_on_view;
 }
 
 }  // namespace agent_deck

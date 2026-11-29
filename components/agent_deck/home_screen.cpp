@@ -52,6 +52,11 @@ public:
     void Enter();
     void Exit();
     void Covered(bool covered);
+    bool OnView() const
+    {
+        const bool dots_open = group_ != nullptr && lv_group_get_editing(group_) && lv_group_get_focused(group_) == dots_stop_;
+        return active_ && !covered_ && splash_ == nullptr && !dots_open;
+    }
     Probe Look() const;
     void HandOver();
     void Rest(bool on);
@@ -256,7 +261,7 @@ void Home::Activate()
         lv_obj_set_state(sound_, LV_STATE_CHECKED, model::SoundOn());
     }
     tick_ = lv_timer_create(OnTick, kTickMs, this);
-    // Back from a request: on the asking agent's page, the spin played if it was allowed there.
+    // Back from a request: on the asking agent's page, the spin played if an answer was given there.
     const flow::Return back = flow::TakeReturn();
     bool turned = false;
     if (back.pending) {
@@ -267,7 +272,7 @@ void Home::Activate()
             }
         }
         turned = true;
-        if (back.allowed) {
+        if (back.answered) {
             reaction_ = MascotMove::kSpin;
             has_reaction_ = true;
             desired_set_ = true;  // a spin, then the page's own move: not a page turned to
@@ -275,7 +280,7 @@ void Home::Activate()
     }
     control_key_ = 0;  // a control rings as home is entered
     model::StandbyTick();  // a Connect that ran out of time while another screen was up
-    Refresh(turned && !back.allowed);
+    Refresh(turned && !back.answered);
 }
 
 // The carousel: everything that stays while pages change, then the first page.
@@ -1043,5 +1048,6 @@ void Covered(bool covered) { s_home.Covered(covered); }
 Probe Look() { return s_home.Look(); }
 void HandOver() { s_home.HandOver(); }
 void Rest(bool on) { s_home.Rest(on); }
+bool OnView() { return s_home.OnView(); }
 
 }  // namespace agent_deck::home

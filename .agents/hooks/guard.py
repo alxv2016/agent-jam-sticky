@@ -678,7 +678,7 @@ CASES = [
     ("rm -rf $TMPDIR/x", None),
     # generated, managed and harness files
     ("echo x > build/x.txt", "ask"),
-    ("echo x | tee dist/x.txt", "ask"),
+    ("echo x | tee out/x.txt", "ask"),
     ("cp x.json package-lock.json", "ask"),
     ("echo x >> .agents/hooks/guard.py", "ask"),
     ("cp settings.json .claude/settings.json", "ask"),

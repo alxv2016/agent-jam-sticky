@@ -61,7 +61,7 @@ The gates, the checks per path and what `finish` refuses: [HARNESS.md](HARNESS.m
 | Folder | Holds |
 | --- | --- |
 | [`project.py`](project.py) | The project's facts every script reads — the one file a project fills in |
-| [`skills/`](skills/) | The 19 skills, each a `SKILL.md` with its `scripts/` |
+| [`skills/`](skills/) | The 20 skills, each a `SKILL.md` with its `scripts/` |
 | [`agents/`](agents/) | The 10 agents, one prompt each |
 | [`rubrics/`](rubrics/) | What each reviewer scores |
 | [`hooks/`](hooks/) | The guard before every tool call, and the injection flag after reading outside content |
@@ -79,6 +79,7 @@ The gates, the checks per path and what `finish` refuses: [HARNESS.md](HARNESS.m
 | --- | --- | --- | --- |
 | [`verify-change`](skills/verify-change/SKILL.md) | The loop every change runs: `verify.py` picks the checks and reviewers, records the person's approvals and the target, and refuses a hand-over while anything is open | Every session; the reviewers | `project` |
 | [`build-run-test`](skills/build-run-test/SKILL.md) | Building, running, testing, screenshots; a fresh clone — filled in per project | `target-runner`, `ui-designer` | `project` |
+| [`launchpad-dist`](skills/launchpad-dist/SKILL.md) | A release for flashing from the browser: the reTerminal Sticky's one image (V1.0 and V2.0) into `dist/` for ESP Launchpad, as three parts at `flasher_args.json`'s offsets, never one merged image, so NVS is kept; the one-click link and the DIY page; `make_dist.py` and its `--check` and `--test` | — (loaded by task) | `project` |
 | [`docs-authoring-and-sync`](skills/docs-authoring-and-sync/SKILL.md) | Creating docs, writing them and keeping them true to the code. Portable: it carries the documentation guidelines (`references/guidelines.md`), a template per doc type, the scaffolder (`new_doc.py`) and the doc checks | `doc-writer`, `doc-reviewer`, `open-items-curator` | `portable` |
 | [`commit-message`](skills/commit-message/SKILL.md) | The repo's commit format, and stating honestly what was verified | — (loaded by task) | `project` |
 

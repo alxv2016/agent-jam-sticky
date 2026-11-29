@@ -178,10 +178,11 @@ inline Chip ChipFor(int needs, int working, int done, bool link_up, bool queued)
 
 // --- Moves ----------------------------------------------------------------------------------------------------------------
 
-// The overview's mascot stands for every agent: the jump while anyone needs you, else the work while anyone works, else the idle.
+// The overview's mascot stands for every agent: while anyone needs you, the needs-you move an agent's page plays — two hops or the
+// wave, picked each turn (the person, 2026-11-29: "randomize between jumps and waves") — else the work while anyone works, else the idle.
 constexpr widgets::MascotMove OverviewMove(int needs, int working)
 {
-    return needs > 0 ? widgets::MascotMove::kJump : working > 0 ? widgets::MascotMove::kWork : widgets::MascotMove::kIdle;
+    return needs > 0 ? widgets::MascotMove::kNeedsYou : working > 0 ? widgets::MascotMove::kWork : widgets::MascotMove::kIdle;
 }
 
 // A page's mascot by its agent's state (AGENT_DECK 9.4): hopping or waving for attention, typing, the idle; a done agent's finish or

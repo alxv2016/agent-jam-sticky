@@ -1,156 +1,209 @@
-# Designers' Agent Harness
+# Agent Jam for Claude Code
 
-A starter template and a guide for working with coding agents — Claude Code, Codex, Cursor, Copilot — on a new
-product, written for designers and the developers they work with. It works for any stack: a web app, a mobile app, a
-design system, a service. Start a project from this template and the agent works inside a harness from the first
-commit: it reads the house rules, drafts before it builds, runs the checks, asks before anything risky, and hands over
-only when the work is checked and you have signed off.
+Agent Jam for Claude Code, by ALXV Labs, is a fun way to keep an eye on Claude Code from your desk, on a 3.97-inch
+e-paper screen. It shows your Claude sessions and sub-agents as they work, your plan's usage and when it resets, and
+lets you answer Claude's permission requests and questions right on the reTerminal Sticky. Connect it over a USB-C cable, or
+wirelessly over Wi-Fi, so you can follow your sessions without sitting next to your computer.
 
----
+Claude's mascot lives on the reTerminal Sticky's e-paper screen: it types while an agent works, hops and waves when one needs you, spins when you
+answer, celebrates a finished task, and fills the quiet moments with its own little routines. Each is a pixel animation
+drawn as a few-frame flipbook for e-paper, with its own 8-bit sound on the buzzer.
 
-## What is an agent harness?
+<p align="center">
+  <img src="docs/images/overview.png" width="240" alt="The overview: the mascot, the agents working, the plan's usage and when it resets">
+  <img src="docs/images/needs_you.png" width="240" alt="The needs-you list: each session waiting on you, with its tool and how long it has waited">
+  <img src="docs/images/subagent.png" width="240" alt="A sub-agent at work: its name, what it is doing, its session and the tokens it has used">
+</p>
 
-A coding agent is a model that reads and edits your repo. It is fast and tireless, but it forgets everything between
-conversations, it sometimes misreads a brief, and it will happily build something you never agreed to. **A harness is
-everything around the agent that is not the model** — the studio process that makes its work reliable. Each part has a studio equivalent.
+The repo also carries skills and agents that help you develop and extend Agent Jam with a coding agent — a new screen,
+a widget, a fix — and even design new animations for the mascot just by describing them in a prompt.
 
-| Part | In studio terms | Here |
-| --- | --- | --- |
-| The brief | What everyone reads before starting | `AGENTS.md` — the rules for every change, and a map of the repo |
-| The design brief | The principles and the style guide | `DESIGN.md` — the product's principles and every design token, per theme |
-| Playbooks | How each kind of job is done here | Skills in `.agents/skills/` — `ui-designer`, `accessibility`, `design-system`, … |
-| Sketch first | The client sees a sketch before anything is built | The design gates: a mock, your yes, then the build |
-| The checklist | Steps that run themselves | `verify.py` — picks and runs the checks a change needs |
-| Reviewers | A second pair of eyes against the house rules | Read-only judge agents, each scoring a rubric |
-| Locks on the doors | Some things need the owner | The guard — asks before a commit, a push, a delete, a deploy; never lets the agent read your secrets |
-| The notebook | What was learned stays learned | Docs, rubrics and a judgements log in the repo — not in one chat |
+## The reTerminal Sticky
 
-```mermaid
-flowchart LR
-  ask[You ask for a change] --> mock[The agent drafts a mock from DESIGN.md]
-  mock --> yes1{Your yes}
-  yes1 -->|change it| mock
-  yes1 -->|yes| build[It builds from the mock]
-  build --> checks[Checks and reviewers run]
-  checks --> side{Your yes on the built screen}
-  side -->|change it| mock
-  side -->|yes| target[It runs on the real device or browser]
-  target --> signoff{Your sign-off}
-  signoff -->|change it| mock
-  signoff -->|yes| done[Handed over, ready to commit]
+Agent Jam runs on Seeed Studio's reTerminal Sticky, V1.0 or V2.0, from one firmware image. The board is an ESP32-S3R8
+with 8 MB of PSRAM and 32 MB of flash, a 3.97-inch 800 × 480 e-paper panel held in portrait, touch, three buttons (up,
+down and OK), a buzzer, a motion sensor, a fuel gauge and a 750 mAh battery. The firmware is ESP-IDF 6.1.1 in C++ with
+LVGL 9.
+
+| Board | Panel | Connects | USB-C |
+| --- | --- | --- | --- |
+| V1.0 | SSD1677, glossy panel | USB-C cable, or Wi-Fi once paired; battery and light sleep | A WCH CH343P USB-serial chip, `/dev/cu.wchusbserial*` on a Mac |
+| V2.0 | SSD2677, matte panel | The same | The same |
+
+The firmware reads which panel it has at boot. On battery it light-sleeps after a quiet spell and wakes on a button, on
+being picked up or on the cable. With more than one deck, one is active and the others wait on a standby page until you
+switch.
+
+## The bridge
+
+Agent Jam needs the agent bridge running on your Mac. It takes Claude Code's sessions, usage, requests and questions to
+the reTerminal Sticky, and your answers back to Claude Code. It is a Claude Code plugin,
+[alxv2016/alxvlabs-agent-bridge](https://github.com/alxv2016/alxvlabs-agent-bridge).
+
+Inside Claude Code, install it with:
+
+```text
+/plugin marketplace add alxv2016/alxvlabs-agent-bridge
+/plugin install alxvlabs-agent-deck@alxvlabs
 ```
 
-The full guide — what each part is, how it works, and why it is built that way — is
-[docs/AGENT_HARNESS.md](docs/AGENT_HARNESS.md). §22 walks one design change through every step.
+Then plug in the reTerminal Sticky. The bridge starts by itself with the next thing Claude Code does, finds the reTerminal Sticky on its
+USB port, and the reTerminal Sticky leaves `Connecting...` within a few seconds. To use it over Wi-Fi, join your Mac's network and pair
+it once on the cable from its Wi-Fi page; after that the bridge reaches it over the network. Updating, running the
+bridge by hand and troubleshooting are in the bridge's README.
 
----
+## Flash from the browser
 
-## Quick start
+No tools to install: [ESP Launchpad](https://espressif.github.io/esp-launchpad/) flashes the reTerminal Sticky from the browser
+with the files in `dist/`, each release's shipping build.
 
-You need git, Python 3.9 or newer (macOS ships it), and a coding agent: Claude Code or Codex run the hooks; other agents
-get the rules, the skills and the commit gate.
+[//]: # (launchpad-dist: written by make_dist.py from dist/manifest.json, not edited by hand, to the end mark)
 
-1. **Make your project from this template** — "Use this template" on GitHub, or copy every file here, the hidden ones
-   included (`.agents/`, `.claude/`, `.codex/`, `.github/`), into your new repo.
-2. **Wire the commit gate**, once per clone — the agent is not allowed to do this for you:
+The release's files and links are written here by the launchpad-dist skill.
 
-   ```sh
-   git config core.hooksPath .agents/githooks
-   python3 .agents/skills/verify-change/scripts/verify.py doctor
-   ```
+[//]: # (launchpad-dist: end)
 
-   `doctor` lists what is wired and what is still a placeholder.
-3. **Open the repo in your coding agent** and approve its hooks when it asks (Claude Code: `/hooks`; Codex: trust the
-   project).
-4. **Make [DESIGN.md](DESIGN.md) yours** — it ships as a demo: five principles and a full token set in light and
-   dark, every contrast pair passing. Replace the principles and values with your product's, keeping its table
-   shapes; the design check proves your contrast pairs and, once you point it at your token files, that the code
-   carries every token. The bootstrap prompt can draft it with you from your design file.
-5. **Run the bootstrap prompt** — copy it from [docs/AGENT_HARNESS.md §17.1](docs/AGENT_HARNESS.md#171-the-prompt),
-   fill in "About the project", and paste it to the agent. It fills in `.agents/project.py`, `AGENTS.md` and the
-   project's skills, and stops for you after each phase.
-6. **Ask for your first design change.** The agent drafts a mock and stops; say yes by name ("yes to mock 2"), and it
-   builds.
+## Build
 
-### What you approve, and how
+Build the firmware with ESP-IDF 6.1.1, installed with Espressif's
+[EIM](https://docs.espressif.com/projects/idf-im-ui/en/latest/), and flash it with the bench scripts.
 
-Your yes is recorded against one named file, and each phrase below maps to one command.
+From the repo root:
 
-| You say | The agent records | Why it matters |
-| --- | --- | --- |
-| "Yes to `settings_mock2.png`" | `verify.py approve settings_mock2.png --kind mock` | The yes covers exactly that file; a redrawn mock needs a new yes |
-| "Yes to the new type scale" on a specimen | `verify.py approve type_specimen.png --kind mock`, before `DESIGN.md`'s values reach the code | A token is seen on every screen at once |
-| "Yes" to the built screen beside the mock | `verify.py approve <side-by-side> --kind built` | The build matches what you agreed |
-| "Feels right on the phone" | `verify.py signoff "feels right on the phone"` | Only you can judge feel, motion and words on the real thing |
-| "I gave you the design in the file" | `verify.py decision "design given: <where>"` | Your design is the approved draft |
-| "This is a refactor, nothing visible" | `verify.py decision "no visible change: <why>"` | No mock needed |
+```sh
+. ~/.espressif/tools/activate_idf_v6.1.1.sh   # once per terminal
+idf.py build
+python tests/bench/flash.py                   # writes the app alone at 0x10000, never an erase; the settings stay
+python tests/bench/boot_check.py              # resets and reads the boot log: exit 0 is a clean boot, naming the panel
+```
 
-The agent cannot hand over while a yes is missing: `verify.py finish` refuses.
+The bench scripts find the reTerminal Sticky by its USB ID and ask the agent bridge to lend them the port, then give it back.
+Anything else that opens the port — `idf.py monitor`, a terminal — asks the bridge to release it first:
 
----
+```sh
+curl -s -X POST -d '{"seconds": 600}' http://127.0.0.1:8737/release
+```
 
-## What is in the template
+## Try the screens without a reTerminal Sticky
 
-The template holds the paths below, and the last column says what you fill in.
+The host tests build the firmware's screens, rules and link on your computer, with LVGL's real renderer and the real
+fonts, and check them.
 
-| Path | Holds | You fill in |
-| --- | --- | --- |
-| [AGENTS.md](AGENTS.md) | The brief every agent loads first | The `<…>` placeholders — the bootstrap prompt does it |
-| [DESIGN.md](DESIGN.md) | The design brief: principles, colour roles per theme, contrast pairs, type, space, radius, motion, layout, components, exceptions | Your principles and values over the demo's |
-| [.agents/project.py](.agents/project.py) | The one settings file: checks, UI paths, the design brief and token files, secrets, allowed hosts, commands that ask | Every list — commented examples for web, mobile and Python |
-| [.agents/README.md](.agents/README.md) | The kit in plain words: each skill and agent, what it is for | — |
-| [.agents/HARNESS.md](.agents/HARNESS.md) | This repo's policy, case by case | The project's rows |
-| [.agents/skills/](.agents/skills/) | 18 skills — the loop, docs, commits, UI design, UX design, accessibility, design tokens, layout, typography, motion, touch and gesture, UX content, showing a topic visually, secrets handling, ESP-IDF setup, React and Vite setup, build and run, and the reTerminal Sticky's hardware. The docs, accessibility, design-system, layout, typography, ux-designer, motion, touch-and-gesture, ui-designer, ux-content, show-me, secrets-handling, esp-idf-setup and react-vite-setup skills are portable: each carries its guidelines, criteria, brief or principles and its scripts, so its folder works in any repo | `build-run-test` |
-| [.agents/agents/](.agents/agents/) | 9 agents — `ui-designer`, `ux-designer`, `doc-writer`, `ux-content-writer`, `code-reviewer`, `doc-reviewer`, `target-runner`, `bench-runner`, `open-items-curator` | — |
-| [.agents/rubrics/](.agents/rubrics/) | What each reviewer scores; grows as you report what they missed | — |
-| `.agents/hooks/` | The guard and the injection flag, with self-tests | — |
-| `.agents/githooks/pre-commit` | Refuses a commit with a secret, a build file or a debug line | — |
-| `.claude/`, `.codex/` | Adapters for Claude Code and Codex: hooks, read denies, sandbox | Read denies for your secret files |
-| `.github/workflows/checks.yml` | CI: the commit rules on every push | Your build and tests, as more jobs |
-| [docs/](docs/) | The knowledge: the two guides, then your product's docs | Your design tokens, components, architecture |
+Run them with:
 
-Everything is plain files and Python's standard library: no package to install, nothing that phones home.
+```sh
+bash tests/host/run.sh                # every test
+bash tests/host/run.sh deck_screens   # one, by name
+DECK_DUMP=<folder> bash tests/host/run.sh deck_screens   # and a picture of each screen, as the reTerminal Sticky draws it
+```
 
----
+## Test on the reTerminal Sticky
+
+The firmware keeps a small serial console for the bench. Type a word into a monitor, or send one with
+`tests/bench/console_word.py <word>`.
+
+
+| Word | Does |
+| --- | --- |
+| `shot` | Sends a screenshot of the reTerminal Sticky's screen (read it with the script below) |
+| `key up\|down\|ok\|hold [n]` | Presses a button `n` times through the real input path |
+| `mock` | Plays a scripted day of sessions, requests and questions, with no bridge |
+| `speed [n]` | Picks the partial refresh's tuning, or lists them |
+| `clean [n] [dither]` | Clears image retention from the reTerminal Sticky's screen with full refreshes |
+| `sound [name\|band\|ab]` | Lists, plays or measures the buzzer's sounds |
+| `time <unix seconds>` | Sets the clock until the network does |
+| `help` | Lists them |
+
+```sh
+python tests/bench/screenshot.py -o shot.png   # the reTerminal Sticky's screen as a 480 × 800 portrait PNG
+```
+
+## Custom mascot animations
+
+Claude's mascot can learn new moves: describe one in a prompt, and a coding agent drafts it, plays it to you, and builds
+it into the firmware once you say yes. Two pieces of the repo's kit do this, and any coding agent working in the repo can
+use them:
+
+- **The [mascot-animation](.agents/skills/mascot-animation/SKILL.md) skill** holds how the mascot is made and how it
+  moves. The mascot is drawn in code on its pixel grid, never from artwork. Every move follows the same motion
+  principles: a wind-up, a squash on landing, an elastic settle, feet that stay planted. Every movement has its own
+  8-bit sound. On the reTerminal Sticky's e-paper a move is a few-frame flipbook, each key pose one partial refresh.
+- **The [mascot-animator](.agents/agents/mascot-animator.md) agent** follows that skill in three modes: draft, build and
+  review.
+
+How a new move goes:
+
+1. **Describe it.** For example: "when a session finishes a long task, the mascot does a little dance, then bows". Name
+   when it plays, how long, and what it should feel like.
+2. **The draft.** The agent writes the move's key poses as data and renders them with the skill's `mascot_preview.py`:
+   a contact sheet of every beat, GIFs at real pace and half speed, and a WAV of its sounds. It reports where the move
+   reaches on the screen, and how many frames and partial refreshes it costs on e-paper. Nothing in the firmware changes
+   yet.
+3. **Your yes.** Say yes to the GIF by name, or ask for changes and get a new draft. No move is built without it.
+4. **The build.** The agent adds the move to `components/widgets/src/mascot.cpp`, with the numbers you approved
+   unchanged, and its sounds to the buzzer's moments. It wires the move to the state or event it answers, updates the
+   docs and runs the checks.
+5. **On the reTerminal Sticky.** The bench runner flashes it, and the move plays on the deck's own screens, brought up by the
+   console's `mock` day. You judge it there: its pace, its landing, its sound. It's done when you say it's right.
+
+The same agent can retime a move, give it a different sound, add a prop or an expression, or review a change to the
+mascot against the skill's rubric. Its moves today are the idle, typing, the hop, the wave, the skip and its trip, the
+spin, the celebration, the finish, the dust jump and the faceplant.
+
+## Working with a coding agent
+
+The repo gives a coding agent — Claude Code, Codex and others — skills and agents for screens and widgets, the
+mascot's animations and their sounds, the reTerminal Sticky's hardware, builds and flashing, docs and reviews. A change runs
+through the same loop each time: the checks, review agents scoring it against their rubrics, the reTerminal Sticky, and your eyes
+on its screen ([AGENTS.md](AGENTS.md), [.agents/README.md](.agents/README.md)). To add a mascot move, describe it; the
+mascot animator drafts it as GIFs for your yes before anything is built.
+
+Agents work behind a guard ([AGENTS.md](AGENTS.md) → Harness). One thing only you can do, in your own terminal:
+
+```sh
+git config core.hooksPath .agents/githooks     # once per clone: the pre-commit hook
+```
+
+Agents flash and reset the reTerminal Sticky without asking. What would lose data on it asks first — erasing, or a write below
+the app partition — and burning eFuses stays denied. `python3 .agents/skills/verify-change/scripts/verify.py doctor`
+checks the hooks and the guard are wired.
+
+## Layout
+
+The firmware is in `main/` and `components/`, the release in `dist/`, the knowledge in `docs/` and the agent kit in
+`.agents/`.
+
+| Path | Contents |
+| --- | --- |
+| [main/](main/) | The entry point and `app_features.def`, the features built in |
+| [components/](components/) | The firmware: `app_shell`, `app_hooks` and `router` (the app's structure), `board` and the display drivers (`epaper`, `ssd1677`, `ssd2677`), `devices`, `lvgl_display`, `ui` and `widgets` (the design system's kit), `agent_deck` (the screens and the link to the bridge), `bench_console`, `mascot_voice`, `chiptune`, `uart_line`, `wifi_station`, `net_server`, `power_leave` and `design_tokens` |
+| `dist/` | Each release's shipping build for ESP Launchpad: three parts, its Launchpad config, `manifest.json`; written by the launchpad-dist skill |
+| [tests/host/](tests/host/) | The host tests: the screens, rules and link on your computer |
+| [tests/bench/](tests/bench/) | The reTerminal Sticky scripts: `flash.py`, `boot_check.py`, `console_word.py`, `screenshot.py`, `boardport.py` (the port, lent by the bridge) |
+| [docs/](docs/) | The hardware, the e-paper refresh, the design tokens, the app's architecture, the agent deck |
+| [STICKY_assets/](STICKY_assets/) | Seeed's files for the reTerminal Sticky: the schematic and the block diagram |
+| [.agents/](.agents/) | The agent kit: skills, agents, rubrics, hooks and the project's settings |
 
 ## Documentation
 
-**Each doc below holds one topic; read the one the task matches.**
+Each doc holds one topic: read the one the task matches.
 
-| Doc | What it holds |
+| Doc | Holds |
 | --- | --- |
-| [AGENT_HARNESS](docs/AGENT_HARNESS.md) | What an agent harness is and how each part works — the rules, the loop, the guard, the reviewers, the design gates, memory, token use, and the bootstrap prompt. Generic: any project, any stack |
-| [DESIGN](DESIGN.md) | Agent Jam Sticky's design system for e-ink, to Google's DESIGN.md spec — brand, principles and every token; AGENT_HARNESS §23 explains how agents use a design brief |
-| [APP_ARCHITECTURE](docs/APP_ARCHITECTURE.md) | How the firmware is put together: `main`, `app_shell`, `app_hooks`, the board, the devices, LVGL on the glass, Seeed's vendored drivers, the features; the layering rules, boot order and versions |
-| [STICKY_DESIGN_TOKENS](docs/STICKY_DESIGN_TOKENS.md) | How the firmware implements DESIGN.md on the e-paper glass: each colour role on a full and a partial refresh with its contrast proof, fonts, the token header, the refresh policy and feedback, enforcement |
-| [STICKY_HARDWARE_SPECS](docs/STICKY_HARDWARE_SPECS.md) | The reTerminal Sticky as firmware sees it: critical constraints, the ESP32-S3R8, the e-paper panel, every pin, the buses and devices, power, sleep and wake, bring-up order, traps and open items |
-| [DOCUMENTATION_GUIDELINES](.agents/skills/docs-authoring-and-sync/references/guidelines.md) | How every doc is written and kept true, so an agent finds what it needs. Generic: any project, any stack |
-| [DESIGN_BRIEF](.agents/skills/design-system/references/brief.md) | How a design brief is written and kept, from token roles to surfaces, layers and tokens in code. Generic: any project, any stack |
-| [UI_REVIEW_RUBRIC](.agents/skills/ui-designer/references/rubric.md) | How a UI change is scored: the verdict, the evidence, one item per rule the review checks. Generic: any project, any stack |
-| [DESIGN_GATES](.agents/skills/ui-designer/references/gates.md) | How UI work reaches the person: a draft they approve, the build beside it, their sign-off on the target, and how each yes is recorded. Generic: any project, any stack |
-| [TOUCH](.agents/skills/touch-and-gesture/references/touch.md) | How touch, gestures, scroll-linked motion and layout are specified, built and walked on a device, with an encoder and buttons on an embedded one. Generic: any project, any stack |
-| [ESP_IDF_SETUP](.agents/skills/esp-idf-setup/references/esp-idf.md) | How an ESP-IDF firmware project is set up from the board's hardware spec: the installed toolchain, the spec's facts, the app's structure and its layering rules, LVGL. Generic: any ESP-IDF project |
-| [REACT_VITE_SETUP](.agents/skills/react-vite-setup/references/react-vite.md) | How a React, Vite and TypeScript web app is set up with Playwright and Storybook from its web app spec: Node and the versions pinned, the app's structure and its layering rules, tokens from DESIGN.md, the three layers of tests. Generic: any React and Vite app |
-| [UX_CONTENT](.agents/skills/ux-content/references/ux-content.md) | How the words in an interface are written, for the web, iOS, Android and an LVGL screen: voice and tone, the four tests, mechanics, names, the pattern for each element, accessible content. Generic: any project, any stack |
-| [SECRETS](.agents/skills/secrets-handling/references/secrets.md) | How a product takes, stores, shows, logs and rotates its users' secrets on the web, iOS, Android and ESP-IDF, and what to do after a leak. Generic: any project, any stack |
-| [LAYOUT](.agents/skills/layout/references/layout.md) | How screens are laid out and adapt across window sizes, from Bootstrap's breakpoint tiers to watches and round panels, in the web's words mapped to iOS, Android and LVGL. Generic: any project, any stack |
-| [TYPOGRAPHY](.agents/skills/typography/references/typography.md) | How type is applied from the product's own scale — roles, hierarchy, fonts, spacing, line length, emphasis, numbers, editorial treatments and text that scales — on the web, iOS, Android and an LVGL screen. Generic: any project, any stack |
-| [HCI](.agents/skills/ux-designer/references/hci.md) | The principles, models and laws of human–computer interaction, with every law on Laws of UX and the decision it informs. Generic: any project, any stack |
-| [UX_METHODS](.agents/skills/ux-designer/references/methods.md) | How experience work is done and checked: the human-centred process, research and evaluation methods, severity, measures and the UX brief. Generic: any project, any stack |
-| [UX_REVIEW_RUBRIC](.agents/skills/ux-designer/references/rubric.md) | How an experience is scored in a UX review, X1–X14. Generic: any project, any stack |
-| [UX_CONTENT_RUBRIC](.agents/skills/ux-content/references/rubric.md) | How an interface's words are scored in a content review, C1–C6, with the quality score. Generic: any project, any stack |
-| [MOTION](.agents/skills/motion/references/motion.md) | How motion is decided, drafted, debugged and reviewed, with a glossary. Generic: any project, any stack |
-| [FOCUS](.agents/skills/accessibility/references/focus.md) | The focus model every input shares — touch, mouse, keyboard, an encoder and buttons — from WCAG 2.2, the WAI-ARIA Authoring Practices and the HTML Standard. Generic: any project, any stack |
-| [FEEDBACK](.agents/skills/touch-and-gesture/references/feedback.md) | Haptics, sound and a device's status lights as one small vocabulary, when feedback fires, and pending, done and failed. Generic: any project, any stack |
-| [ACCESSIBILITY](.agents/skills/accessibility/references/criteria.md) | The WCAG 2.2 AA floors every screen meets, and how to meet and test each on the web, iOS, Android and an embedded device with an LVGL screen, with closed functionality under EN 301 549. Generic: any project, any stack |
-| [STICKY_EPAPER_WAVEFORMS](docs/STICKY_EPAPER_WAVEFORMS.md) | How the glass is refreshed on V1.0 (SSD1677) and V2.0 (SSD2677): the waveforms, the SSD1677's scans, the speed presets, their measured times, and the panel's safety rules |
-| [STICKY_AGENT_DECK](docs/STICKY_AGENT_DECK.md) | The agent deck's UI feature on the glass: its model and mock day, the screens and their routes, the carousel's walk and swipe, where each screen leaves to, the sounds, and what the logic port and the settings stage still add |
-
-The kit's own pages: [.agents/README.md](.agents/README.md) (the skills and agents in plain words) and
-[.agents/HARNESS.md](.agents/HARNESS.md) (this repo's policy, case by case).
-
----
+| [AGENTS.md](AGENTS.md) | Instructions for coding agents: the project, the rules for every change, the skills and agents, the harness, validation, safety |
+| [DESIGN](DESIGN.md) | Agent Jam's design system for e-ink, to Google's DESIGN.md spec: brand, principles and every token — colour, type, layout, motion, voice, components, focus, the mascot, the exceptions |
+| [APP_ARCHITECTURE](docs/APP_ARCHITECTURE.md) | How the firmware is put together: `main`, `app_shell`, `app_hooks`, the board, the devices, LVGL on the e-paper screen, the features; the layering rules, boot order and versions |
+| [STICKY_HARDWARE_SPECS](docs/STICKY_HARDWARE_SPECS.md) | The reTerminal Sticky as firmware sees it: constraints, the ESP32-S3R8, the e-paper panel, every pin, the buses and devices, power, sleep and wake, bring-up order, traps |
+| [STICKY_EPAPER_WAVEFORMS](docs/STICKY_EPAPER_WAVEFORMS.md) | How the reTerminal Sticky's e-paper is refreshed on V1.0 (SSD1677) and V2.0 (SSD2677): the waveforms, the speed presets, their measured times, the panel's safety rules |
+| [STICKY_DESIGN_TOKENS](docs/STICKY_DESIGN_TOKENS.md) | How the firmware implements DESIGN.md on the reTerminal Sticky's e-paper: each colour role on a full and a partial refresh, fonts and glyphs, the token header, the refresh policy, enforcement |
+| [STICKY_AGENT_DECK](docs/STICKY_AGENT_DECK.md) | The agent deck on the reTerminal Sticky: its model and mock day, every screen and its routes, where each leaves to, the mascot's moves and sounds, the link, the battery and settings, Wi-Fi and pairing, auto sleep |
+| [AGENT_HARNESS](docs/AGENT_HARNESS.md) | What an agent harness is and how each part of this repo's works: the rules, the loop, the guard, the reviewers, the design gates, memory |
+| [Documentation guidelines](.agents/skills/docs-authoring-and-sync/references/guidelines.md) | How docs in this repo are written and kept true — kept in the docs-authoring-and-sync skill |
+| [.agents/README.md](.agents/README.md) | The agent kit in plain words: each skill and agent, what it is for, portable or this project's, and the guides each skill carries |
+| [.agents/HARNESS.md](.agents/HARNESS.md) | This repo's harness: what the guard denies, allows and asks about, the checks each change calls for, the hand-over gate |
+| [.agents/skills/](.agents/skills/), [.agents/agents/](.agents/agents/) | The skills (the loop, the design system and UI, the mascot's animation, the hardware, build and test, docs, commits, the browser release) and the agents (designers, writers, reviewers, the bench runner) |
+| [.agents/rubrics/](.agents/rubrics/), [.agents/evals/](.agents/evals/) | What the judge agents score a change against, and how often they agreed with the person |
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+GPL-3.0 — see [LICENSE](LICENSE).

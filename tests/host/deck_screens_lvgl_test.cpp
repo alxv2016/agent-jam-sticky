@@ -24,6 +24,8 @@
 #include "../../components/agent_deck/closed_page.h"
 #include "../../components/agent_deck/deck_clock.h"
 #include "../../components/agent_deck/deck_flow.h"
+#include "../../components/agent_deck/deck_glyphs.h"
+#include "src/core/lv_obj_draw_private.h"  // lv_obj_get_ext_draw_size: a label's redraw room
 #include "../../components/agent_deck/deck_idle.h"
 #include "../../components/agent_deck/deck_link.h"
 #include "../../components/agent_deck/deck_mock.h"
@@ -334,10 +336,33 @@ std::vector<uint8_t> Glass()
 {
     lv_obj_invalidate(lv_screen_active());
     lv_refr_now(nullptr);
+    // A mascot's fade, as the device packs it (display.cpp): each unbroken run of rows holding a fade code is one mascot, top to
+    // feet, and its dither's dot grows with its cell — 8 cells tall, a dot a side per 12 px of cell (kMascotFadeDotCell).
+    std::vector<int> run_top(kH, 0), run_bottom(kH, -1);
+    for (int y = 0; y < kH;) {
+        if (!lvgl_display::RowHoldsFade(s_l8, kW, y)) {
+            ++y;
+            continue;
+        }
+        int end = y;
+        while (end + 1 < kH && lvgl_display::RowHoldsFade(s_l8, kW, end + 1)) ++end;
+        for (int r = y; r <= end; ++r) {
+            run_top[r] = y;
+            run_bottom[r] = end;
+        }
+        y = end + 1;
+    }
     std::vector<uint8_t> out(kW * kH);
     for (int y = 0; y < kH; ++y) {
+        const int height = run_bottom[y] - run_top[y] + 1;
+        const int dot = std::max(1, height / 8 / 12);
         for (int x = 0; x < kW; ++x) {
-            out[y * kW + x] = lvgl_display::OneBitWhite(s_l8[y * kW + x], kH - 1 - y, x, 0, lvgl_display::s_inverted) ? 255 : 0;
+            const uint8_t value = s_l8[y * kW + x];
+            const bool white = lvgl_display::IsFade(value)
+                                   ? lvgl_display::FadeWhite(lvgl_display::FadeCount(value, y, run_top[y], run_bottom[y]), kH - 1 - y, x, 0,
+                                                             lvgl_display::s_inverted, dot)
+                                   : lvgl_display::OneBitWhite(value, kH - 1 - y, x, 0, lvgl_display::s_inverted);
+            out[y * kW + x] = white ? 255 : 0;
         }
     }
     return out;
@@ -714,7 +739,7 @@ void TestOverviewFoot(const home::Probe &p)
     Check(p.stop != nullptr && Area(p.stop).x1 == chip.x1 && Area(p.stop).y1 == chip.y1 && Area(p.stop).x2 == chip.x2 && Area(p.stop).y2 == chip.y2,
           "the page's one stop stands over the count");
     Check(Ringed(p.stop) && Focused() == p.stop, "ringed as it appears: one press of OK opens what waits");
-    Check(lv_obj_get_group(p.chip) == nullptr, "the chip itself is out of the group, so the walk's order is the page's");
+    Check(lv_obj_get_group(home::Look().chip) == nullptr, "the chip itself is out of the group, so the walk's order is the page's");
     Dump("home_needs_rest");
 }
 
@@ -815,6 +840,115 @@ void TestAgentSession()
     Dump("agent_session");
 }
 
+// The ink rows a label draws on the glass inside its own box, top and bottom: a glyph the box clipped draws nothing there.
+std::pair<int, int> InkRows(lv_obj_t *label)
+{
+    const std::vector<uint8_t> glass = Glass();
+    const lv_area_t a = Area(label);
+    int top = -1, bottom = -1;
+    for (int y = std::max(0, static_cast<int>(a.y1)); y <= std::min(kH - 1, static_cast<int>(a.y2)); ++y) {
+        for (int x = a.x1; x <= a.x2; ++x) {
+            if (glass[static_cast<size_t>(y) * kW + x] < 128) {
+                top = top < 0 ? y : top;
+                bottom = y;
+                break;
+            }
+        }
+    }
+    return {top, bottom};
+}
+
+// Every code point the fold keeps (deck_glyphs.h Drawn) has a glyph in every text font the roles draw — read from the font's own
+// table, not LVGL's lookup, which would answer with the placeholder box.
+void TestGlyphsDrawn()
+{
+    std::printf("every kept code point has a glyph\n");
+    int missing = 0;
+    std::string first;
+    const int16_t sizes[] = {26, 30, 40, 50, 60, 70, 80};
+    for (const int16_t weight : {400, 600, 700}) {
+        for (const int16_t size : sizes) {
+            const lv_font_t *font = ui::Bitcount(size, weight);
+            if (font == nullptr) continue;  // 400 is compiled at 26 and 30 alone
+            for (uint32_t c = 0x20; c <= 0x20AC; ++c) {
+                lv_font_glyph_dsc_t dsc{};
+                if (glyphs::Drawn(c) && !font->get_glyph_dsc(font, &dsc, c, 0)) {
+                    if (missing++ == 0) first = std::to_string(weight) + "/" + std::to_string(size) + " U+" + std::to_string(c);
+                }
+            }
+        }
+    }
+    Check(missing == 0, "no code point Drawn keeps lacks a glyph" + (first.empty() ? std::string() : ": first " + first));
+}
+
+// Where a role's accents and cedillas draw against its label's box, on a bare screen: the rows of ink above the box's top (a
+// positive number) and below its bottom. The fonts keep ASCII's line box, so Latin's tall capitals draw into the leading.
+struct Over {
+    int above = 0, below = 0, ext = 0;  // ink rows past the box's top and bottom; the label's redraw room past its box
+};
+Over Overshoot(ui::Type role, const char *words)
+{
+    lv_obj_t *scr = lv_obj_create(lv_layer_top());  // a white sheet over the screen, so nothing else draws where it is read
+    lv_obj_remove_style_all(scr);
+    lv_obj_set_size(scr, kW, kH);
+    lv_obj_set_style_bg_color(scr, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+    lv_obj_t *label = ui::NewLabel(scr, role, words);
+    lv_obj_set_pos(label, 40, 200);
+    Settle();
+    const std::vector<uint8_t> glass = Glass();
+    const lv_area_t a = Area(label);
+    int top = -1, bottom = -1;
+    for (int y = static_cast<int>(a.y1) - 20; y <= static_cast<int>(a.y2) + 20; ++y) {
+        for (int x = a.x1; x <= a.x2; ++x) {
+            if (glass[static_cast<size_t>(y) * kW + x] < 128) {
+                top = top < 0 ? y : top;
+                bottom = y;
+                break;
+            }
+        }
+    }
+    const int ext = lv_obj_get_ext_draw_size(label);
+    lv_obj_delete(scr);
+    Settle();
+    return {static_cast<int>(a.y1) - top, bottom - static_cast<int>(a.y2), ext};
+}
+
+// A name with accented capitals and a cedilla draws whole, every line keeping the height ASCII gives it (make_fonts.sh): the
+// cedilla inside the label's box, the accents past its top, where the label's redraw room takes them in.
+void TestAccentedName()
+{
+    std::printf("accented words\n");
+    // Latin's accents stand past the line box ASCII sizes; each label's redraw room takes them in, so a changed word leaves no
+    // accent behind on the glass (ui.cpp RoomForGlyphs; STICKY_DESIGN_TOKENS §3).
+    bool covered = true;
+    int most = 0;
+    for (const ui::Type role : {ui::Type::kCaption, ui::Type::kCaptionRegular, ui::Type::kCaptionLoose, ui::Type::kTitle,
+                                ui::Type::kBody, ui::Type::kLabel, ui::Type::kHeadline}) {
+        const Over over = Overshoot(role, "ÀÉÅ àéñü ÿ Çç Ģ");
+        most = std::max({most, over.above, over.below});
+        covered = covered && over.ext >= over.above && over.ext >= over.below;
+    }
+    Check(most > 0 && covered, "every text role's redraw room covers the accents it draws past its box");
+    const auto rows = [](const char *name) {
+        model::SetAgent(Agent(1, 0, name, model::AgentState::kWorking, 252, "Bash: npm test", 63, 126000));
+        Settle();
+        lv_obj_t *label = Text(name);
+        const std::pair<int, int> ink = label != nullptr ? InkRows(label) : std::pair<int, int>{-1, -1};
+        const lv_area_t a = label != nullptr ? Area(label) : lv_area_t{0, 0, 0, 0};
+        return std::make_tuple(label, ink, a);
+    };
+    auto [plain, plain_ink, plain_box] = rows("AE Cc");
+    Dump("agent_plain_name");
+    auto [accented, ink, box] = rows("ÅÉ Çç");
+    Dump("agent_accented_name");
+    Check(plain != nullptr && accented != nullptr && plain_box.y1 == box.y1 && plain_box.y2 == box.y2, "the line box is the same height");
+    Check(ink.first < plain_ink.first, "the accents draw above the capitals");
+    Check(ink.second > plain_ink.second && ink.second <= box.y2, "the cedilla draws below the baseline, inside the line box");
+    model::SetAgent(Agent(1, 0, "agent-deck-studio", model::AgentState::kWorking, 252, "Bash: npm test", 63, 126000));
+    Settle();
+}
+
 // The sub-agent: its session's line, then its tokens in quiet words — not its type, which repeats the title (the person, 2026-11-27).
 void TestAgentSubagent()
 {
@@ -863,6 +997,8 @@ void TestAgentNeedsYou()
 void TestAgentPage()
 {
     TestAgentSession();
+    TestGlyphsDrawn();
+    TestAccentedName();
     TestAgentSubagent();
     TestAgentNeedsYou();
 }
@@ -1604,6 +1740,105 @@ void TestClosedTimedOut()
     Check(router::Depth() == 1, "then leaves, back to where the request came from");
     Check(home::Look().page == 3, "on the asking agent's page");
     Check(s_decided.count >= 0 && model::FindItem(1001) == nullptr, "the request is gone from the queue");
+}
+
+// Whether home's mascot plays the spin within `ms`: a reaction waits for the move playing to finish, then plays once between.
+bool HomeSpins(uint32_t ms = 15000)
+{
+    for (uint32_t t = 0; t < ms; t += 100) {
+        widgets::Mascot m{};
+        m.root = home::Look().mascot;
+        widgets::MascotMove move = widgets::MascotMove::kRest;
+        uint32_t since = 0;
+        if (m.root != nullptr && widgets::mascot_move_now(m, &move, &since) && move == widgets::MascotMove::kSpin) {
+            return true;
+        }
+        Advance(100);
+    }
+    return false;
+}
+
+// Every answer on the deck spins the mascot as home comes back — Deny as Allow; holding OK, which answers nothing, does not.
+void TestAnswersSpin()
+{
+    std::printf("every answer spins\n");
+    for (const char *answer : {"Deny", "Allow"}) {
+        DeckState();
+        router::PushRoute(flow::kRouteRequest, "1001");
+        Settle();
+        lv_obj_send_event(lv_obj_get_parent(Text(answer)), LV_EVENT_CLICKED, nullptr);
+        Settle();
+        Check(router::Depth() == 1 && HomeSpins(), std::string(answer) + ": home comes back and spins");
+    }
+    DeckState();
+    router::PushRoute(flow::kRouteRequest, "1001");
+    Settle();
+    router::Escape();
+    Settle();
+    Check(router::Depth() == 1 && !HomeSpins(), "holding OK answers nothing: no spin");
+    Home();
+}
+
+// A request answered in the terminal with home or the needs-you list on view: its closed page over them, then back; over the
+// settings nothing interrupts (the person, 2026-11-29).
+void TestAnsweredOverHome()
+{
+    std::printf("answered in the terminal over home and the list\n");
+    DeckState();
+    Home();
+    Settle();
+    model::CloseRequest(1001, model::CloseReason::kAnsweredElsewhere);
+    Settle();
+    Check(router::Depth() == 2 && Text("Answered") != nullptr && Text("in the terminal") != nullptr, "over home: the closed page");
+    Advance(2500);
+    Check(router::Depth() == 1, "then back to home");
+    Check(home::Look().carousel && Focused() == home::Look().dots_stop,
+          "home as its own walk puts it: the count's control gone with the request, the focus on the page dots");
+    // The page dots open for turning are a task in hand: nothing interrupts it.
+    DeckState();
+    model::SetAgent(Agent(5, 0, "docs-site", model::AgentState::kNeedsYou, 2, "WebFetch", 14, 27000));
+    Ask(1002, 5, "WebFetch", "u");
+    Home();
+    Settle();
+    router::Ring(home::Look().dots_stop);
+    lv_obj_send_event(home::Look().dots_stop, LV_EVENT_CLICKED, nullptr);
+    Settle();
+    Check(lv_group_get_editing(s_group), "the page dots open for turning");
+    model::CloseRequest(1001, model::CloseReason::kAnsweredElsewhere);
+    Settle();
+    Check(router::Depth() == 1 && Text("in the terminal") == nullptr && lv_group_get_editing(s_group), "with the dots open, nothing interrupts");
+    lv_group_set_editing(s_group, false);
+    DeckState();
+    model::SetAgent(Agent(5, 0, "docs-site", model::AgentState::kNeedsYou, 2, "WebFetch", 14, 27000));
+    Ask(1002, 5, "WebFetch", "u");
+    router::PushRoute(flow::kRouteWaiting);
+    Settle();
+    router::Ring(ControlOf(Text("docs-site")));
+    Settle();
+    model::CloseRequest(1001, model::CloseReason::kAnsweredElsewhere);
+    Settle();
+    Check(router::Depth() == 3 && Text("in the terminal") != nullptr, "over the needs-you list: the closed page");
+    Advance(2500);
+    Check(router::Depth() == 2 && Text("Needs you") != nullptr, "then back to the list");
+    Check(Focused() == ControlOf(Text("docs-site")) && Ringed(Focused()), "the ring where it stood, on the row that still waits");
+    // The ringed row is the one answered in the terminal: the ring moves to the row that took its place.
+    model::SetAgent(Agent(6, 0, "api", model::AgentState::kNeedsYou, 3, "Bash", 10, 9000));
+    Ask(1003, 6, "Bash", "ls");
+    Settle();
+    router::Ring(ControlOf(Text("docs-site")));
+    Settle();
+    model::CloseRequest(1002, model::CloseReason::kAnsweredElsewhere);
+    Settle();
+    Advance(2500);
+    Check(router::Depth() == 2 && Focused() == ControlOf(Text("api")) && Ringed(Focused()), "its row gone, the ring on the row that took its place");
+    Home();
+    DeckState();
+    router::PushRoute(flow::kRouteSettings);
+    Settle();
+    model::CloseRequest(1001, model::CloseReason::kAnsweredElsewhere);
+    Settle();
+    Check(router::Depth() == 2 && Text("in the terminal") == nullptr && Text("Sound") != nullptr, "over the settings: nothing interrupts");
+    Home();
 }
 
 // Answered in the terminal: 2.3 s.
@@ -3879,6 +4114,8 @@ int main()
     TestWaiting();
     TestQuestion();
     TestClosed();
+    TestAnswersSpin();
+    TestAnsweredOverHome();
     TestCovered();
     TestStageOutlivesItsMascot();
     TestSettings();

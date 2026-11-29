@@ -1,5 +1,7 @@
 #include "deck_link.h"
 
+#include "deck_glyphs.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -331,6 +333,33 @@ void ApplyAck(const cJSON *r)
     }
 }
 
+// The words a record shows on the glass, folded to what the fonts draw (deck_glyphs.h): an agent's name, kind, detail and model; a
+// request's tool and body; a question's tool, words and options — whose answer goes back as a number, never the words. Nothing the
+// deck sends back by its words, a network's name or a password, is folded.
+void FoldShown(cJSON *r)
+{
+    const char *type = Text(r, "type");
+    const bool agent = std::strcmp(type, "agent") == 0;
+    const bool request = std::strcmp(type, "request") == 0;
+    const bool question = std::strcmp(type, "question") == 0;
+    if (!agent && !request && !question) {
+        return;
+    }
+    for (const char *key : {"name", "kind", "detail", "model", "tool", "body", "question"}) {
+        cJSON *v = cJSON_GetObjectItemCaseSensitive(r, key);
+        if (cJSON_IsString(v)) {
+            glyphs::Fold(v->valuestring);
+        }
+    }
+    cJSON *option = nullptr;
+    cJSON_ArrayForEach(option, cJSON_GetObjectItemCaseSensitive(r, "options"))
+    {
+        if (cJSON_IsString(option)) {
+            glyphs::Fold(option->valuestring);
+        }
+    }
+}
+
 bool Apply(const cJSON *r)
 {
     const char *type = Text(r, "type");
@@ -449,6 +478,7 @@ bool Take(const char *line, size_t len)
     if (r == nullptr) {
         return false;
     }
+    FoldShown(r);
     const bool known = Apply(r);
     // A Wi-Fi record's password and key also sit in the parse tree, which cJSON frees unwiped: wiped here first.
     for (const char *secret : {"password", "key"}) {
