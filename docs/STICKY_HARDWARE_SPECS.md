@@ -243,6 +243,12 @@ stays a valid constant; the Notes give each pin's polarity and its pulls on the 
 **One SPI bus shared by the panel and the card, and two I2C buses: one for the touch panel, one for everything
 else.**
 
+![Seeed Studio's block diagram of the reTerminal Sticky: the ESP32-S3R8 and its buses to the e-paper panel, the touch
+panel, the sensors, the fuel gauge and charger, the RTC, the microSD card, the microphone and the buzzer, and the
+CH343P to USB-C](../STICKY_assets/images/reTerminal_Sticky_Hardware_Diagram.png)
+
+Seeed's hardware block diagram `[DOC]`.
+
 ### 4.1 Buses
 
 **One SPI bus serves the panel at 20 MHz and the card at 20 MHz; the sensor I2C bus runs at 400 kHz and the touch bus at 100 kHz.**
@@ -665,8 +671,16 @@ the card before the panel, then the rest.**
 
 ## 9. Enclosure and controls
 
-**A 106 x 65.5 x 7.3 mm, 70 g slab with a glass front, three buttons on the top edge, and the USB-C port, reset
-pinhole and openings on the bottom** `[DOC]`.
+**A 106 x 65.5 x 7.3 mm, 70 g slab with a glass front. Held in portrait, as the firmware draws its screens, the three
+buttons are on the right edge, and the USB-C port, reset pinhole and openings on the bottom edge** `[DOC]`.
+
+![Seeed Studio's appearance diagram of the reTerminal Sticky: the AI Voice, Page Up and Page Down buttons on one long
+edge, the SD card slot on the other, and on the bottom edge from left to right the reset pinhole (1), the microphone (2),
+the lanyard hole (3), the charging LED (4) and the USB-C port (5); on the back, four magnets and a metal
+ring](images/sticky_appearance.png)
+
+Seeed's appearance diagram, drawn in portrait. Its AI Voice button is the AI/OK button below. Flattened onto white
+from [appearance_en.png](../STICKY_assets/images/appearance_en.png) `[DOC]`.
 
 | Item | Value | Source |
 | --- | --- | --- |
@@ -680,11 +694,11 @@ pinhole and openings on the bottom** `[DOC]`.
 
 | Control or opening | Where | Signal | Use |
 | --- | --- | --- | --- |
-| AI/OK button | Top edge | `PWR_BUTTON`, GPIO4 | Powers the board on; wakes it from sleep; Seeed names it the AI or power button `[DOC]` `[SCH]` |
-| UP button | Top edge | `BUTTON_UP`, GPIO5 | `[DOC]` `[SCH]` |
-| DOWN button | Top edge | `BUTTON_DOWN`, GPIO6 | `[DOC]` `[SCH]` |
-| Reset | A pinhole on the bottom | `CHIP_PU` | Restarts the chip `[DOC]` `[SCH]` |
-| USB-C port | Bottom | `VIN_5V`, the CH343P | Power, charging, console and flashing `[DOC]` `[SCH]` |
+| AI/OK button | Right edge, the first from the top | `PWR_BUTTON`, GPIO4 | Powers the board on; wakes it from sleep; Seeed names it the AI or power button `[DOC]` `[SCH]` |
+| UP button | Right edge | `BUTTON_UP`, GPIO5 | `[DOC]` `[SCH]` |
+| DOWN button | Right edge | `BUTTON_DOWN`, GPIO6 | `[DOC]` `[SCH]` |
+| Reset | A pinhole on the bottom edge, at its left | `CHIP_PU` | Restarts the chip `[DOC]` `[SCH]` |
+| USB-C port | Bottom edge, at its right | `VIN_5V`, the CH343P | Power, charging, console and flashing `[DOC]` `[SCH]` |
 | Charge LED | Left of the USB-C port | `STAT`, `VIN_5V` | Yellow-green on USB (Seeed's guide calls it green), red while charging `[DOC]` `[SCH]` |
 | Microphone opening | Bottom | — | `[DOC]` |
 | Lanyard hole | Bottom | — | `[DOC]` |

@@ -75,6 +75,9 @@ LAUNCHPAD_TEXT = "launchpad.md"  # what Launchpad shows beside the flash (`readm
 # Launchpad's minimal flasher: the TOML named by ?flashConfigURL= (github.com/espressif/esp-launchpad).
 LAUNCHPAD = "https://espressif.github.io/esp-launchpad/minimal-launchpad/?flashConfigURL="
 LAUNCHPAD_HOME = "https://espressif.github.io/esp-launchpad/"
+# Espressif's web flasher: it asks the browser for any serial port, the CH343P among them. Launchpad's picker
+# lists only the USB chips it names, and not the CH343P (1a86:55d3).
+ESPTOOL_JS = "https://espressif.github.io/esptool-js/"
 BRIDGE = "[alxv2016/alxvlabs-agent-bridge](https://github.com/alxv2016/alxvlabs-agent-bridge)"
 PRODUCT = "Agent Jam for Claude Code"
 TITLE = "reTerminal Sticky"
@@ -87,7 +90,7 @@ CONSOLE_BAUD = 115200  # UART0 through the CH343P (STICKY_HARDWARE_SPECS §2)
 # What NVS keeps (STICKY_AGENT_DECK §11.2, §12), in the words every text below uses.
 KEPT = ("its Wi-Fi network and password, the bridge's pairing and its settings (Sound, Invert screen, Auto sleep, "
         "the time zone)")
-PORT = "the WCH one (`cu.wchusbserial…` on a Mac)"
+PORT = "the WCH one, `cu.wchusbserial…` on a Mac"
 DRIVER = "Its USB-C goes through a WCH CH343P USB-serial chip; if no port appears, install WCH's CH34x driver."
 
 # The repo's README.md carries its section between these marks — Markdown comments, drawn by no renderer — written
@@ -309,60 +312,59 @@ def files_table(info: dict, prefix: str) -> list[str]:
 
 
 def readme_text(info: dict) -> str:
-    """dist/README.md: the notes, the two options and the files."""
+    """dist/README.md: the notes, the steps with esptool-js and the files."""
     return "\n".join([
         f"# {PRODUCT} firmware",
         "",
         f"Ready-to-flash firmware for {PRODUCT}, by ALXV Labs, on the {TITLE} (V1.0 and V2.0, one image), flashed",
-        f"from the browser with [ESP Launchpad]({LAUNCHPAD_HOME}). Written by",
+        f"from the browser with Espressif's [esptool-js]({ESPTOOL_JS}). Written by",
         "`.agents/skills/launchpad-dist/scripts/make_dist.py` from a commit — never edited by hand. Once flashed, the",
         f"{TITLE} needs the agent bridge on your Mac: {BRIDGE}.",
         "",
-        f"- **Chrome or Edge** on a desktop computer: Launchpad talks to the {TITLE} over Web Serial, which Safari",
+        f"- **Chrome or Edge** on a desktop computer: esptool-js talks to the {TITLE} over Web Serial, which Safari",
         "  and Firefox lack.",
-        f"- **The {TITLE}'s USB port is a WCH CH343P,** `/dev/cu.wchusbserial…` on a Mac. If no port appears,",
-        "  install WCH's CH34x driver; a charge-only USB-C cable shows no port either.",
-        f"- **An update keeps the settings — by Option 2.** The {TITLE} keeps them in NVS at `0x9000`: its Wi-Fi",
-        "  network and password, the bridge's pairing and its settings (Sound, Invert screen, Auto sleep, the time",
-        "  zone). Option 2 writes three files and erases nothing, so they stay — the reason the firmware is three",
-        f"  files, not one merged image. Option 1 erases the whole {TITLE} first, as Launchpad's one-click",
-        "  flasher always does: right for a first install; set up Wi-Fi and pair with the bridge again after.",
+        f"- **The {TITLE}'s USB port is a WCH CH343P** (`1a86:55d3`), \"USB Single Serial\" in the browser and",
+        "  `/dev/cu.wchusbserial…` on a Mac. If no port appears, install WCH's CH34x driver; a charge-only USB-C cable",
+        "  shows no port either.",
+        f"- **An update keeps the settings.** The {TITLE} keeps them in NVS at `0x9000`: its Wi-Fi network and",
+        "  password, the bridge's pairing and its settings (Sound, Invert screen, Auto sleep, the time zone). The three",
+        "  files erase nothing, so they stay — the reason the firmware is three files, not one merged image.",
         "- The version and each file's SHA-256: [manifest.json](manifest.json).",
         "",
-        "## Option 1: one click",
-        "",
-        f"[Open {PRODUCT} in ESP Launchpad]({info['launchpad']}), from its config [{info['toml']}]({info['toml']}).",
-        "",
-        f"Click **Connect**, pick the {TITLE}'s port, and wait: Launchpad erases the {TITLE}, writes its three",
-        "files and restarts it into Agent Jam. The link reads `dist/` from GitHub, so it works once the repo is",
-        "public and `dist/` is on `main`.",
-        "",
-        "## Option 2: by hand, files from your computer",
-        "",
-        "Works with nothing published: the files come from your computer.",
+        "## Flash with esptool-js",
         "",
         "1. Download the three files below (the Download link saves the file; the file's own page on GitHub has a",
         "   download button too), or take them from a local `dist/`.",
-        f"2. Open [ESP Launchpad]({LAUNCHPAD_HOME}) and choose **DIY** in its menu (\"Choose your own built firmware",
-        f"   image from local storage to flash and use\"). Plug the {TITLE} in.",
-        f"3. Click **Connect** and pick the {TITLE}'s port: {PORT}.",
-        "4. **Change the first row's Flash Address from `0x1000` to `0x0`** — `0x1000` is the original ESP32's",
-        "   bootloader address; on the ESP32-S3 the bootloader is at `0x0` — and drop `bootloader.bin` in it.",
-        "5. **Add File**, set `0x8000` and drop `partition-table.bin`; **Add File** again, set `0x10000` (a new row",
-        "   starts at `0x8000`) and drop `agent-jam.bin`.",
-        f"6. Click **Program** and wait for it to finish. The {TITLE} restarts into Agent Jam; if it does not,",
-        "   press its reset button or unplug it and plug it back in.",
+        f"2. Open [esptool-js]({ESPTOOL_JS}) in Chrome or Edge, and plug the {TITLE} in.",
+        f"3. Click **Connect** and pick the {TITLE}'s port: \"USB Single Serial\", {PORT}.",
+        "4. In the file table, set the first row's Flash Address to `0x0` and choose `bootloader.bin`. Click",
+        "   **Add File**, set `0x8000` and choose `partition-table.bin`; **Add File** again, set `0x10000` and choose",
+        "   `agent-jam.bin`. A new row starts at `0x1000`, the original ESP32's bootloader address: change each. The",
+        "   app goes at **`0x10000`**, four zeros after the 1; at `0x1000` it overwrites the bootloader, the partition",
+        f"   table and the settings, and the {TITLE} will not start until it is erased and flashed again.",
+        "5. Leave **Flash Mode**, **Flash Frequency** and **Flash Size** at **keep**: the files already carry the",
+        "   build's own settings. Leave **Erase all** unticked, and click **Program**. Wait for it to finish.",
+        "6. The log ends at \"Hard resetting via RTS pin...\" and stays there. Click **Disconnect**, then unplug the",
+        f"   {TITLE} and plug it back in, or press the reset pinhole on its bottom edge",
+        f"   ([where it is](../docs/images/sticky_appearance.png)). The {TITLE} restarts into Agent Jam.",
         "",
-        "Leave **Erase Flash** alone for an update: it wipes the Wi-Fi network, the pairing and the settings. Use it",
-        f"only for a {TITLE} that does not boot after Program, then Program again.",
+        "**Erase Flash**, or **Erase all** ticked, wipes the Wi-Fi network, the pairing and the settings. Use it only",
+        f"for a {TITLE} that does not boot after Program, then Program again; set up Wi-Fi and pair with the bridge",
+        "after.",
         "",
         "## The files",
         "",
-        "The addresses are the build's own (`flasher_args.json`), the same for both options.",
+        "The addresses are the build's own (`flasher_args.json`).",
         "",
         f"{TITLE}, version `{info['version']}`, ESP-IDF {info['idf']}:",
         "",
         *files_table(info, f"{BOARD}/"),
+        "",
+        "## ESP Launchpad",
+        "",
+        f"[ESP Launchpad]({LAUNCHPAD_HOME})'s port picker lists only the USB chips Espressif names, and the CH343P is",
+        f"not one of them: with the {TITLE} plugged in it says \"No compatible devices found\", on its one-click page",
+        f"and its DIY page alike. [{info['toml']}]({info['toml']}) is kept for the day it lists `1a86:55d3`.",
         "",
         "## From a clone",
         "",
@@ -373,21 +375,20 @@ def readme_text(info: dict) -> str:
 
 
 def root_block(info: dict) -> str:
-    """The README's section: the one-click link first, then the files for a flash by hand; the steps live in
-    dist/README.md. Its lines are the README's own, wrapped as the README wraps them."""
+    """The README's section: the files to flash with esptool-js, the steps in dist/README.md. Its lines are the
+    README's own, wrapped as the README wraps them."""
     return "\n".join([
         BEGIN,
         "",
         "Chrome or Edge on a desktop computer. Versions and checksums: [dist/manifest.json](dist/manifest.json).",
         "",
-        f"[Flash Agent Jam in ESP Launchpad]({info['launchpad']}) — one click, from its config "
-        f"[dist/{info['toml']}](dist/{info['toml']}). It erases the",
-        f"{TITLE} first, as Launchpad's one-click flasher always does: set up Wi-Fi and pair with the bridge "
-        "again after.",
-        "",
-        f"By hand, keeping the settings: these three files on [ESP Launchpad]({LAUNCHPAD_HOME})'s DIY",
-        "page, the first row's address changed from `0x1000` to `0x0` — "
-        "[the steps](dist/README.md#option-2-by-hand-files-from-your-computer).",
+        f"Open [esptool-js]({ESPTOOL_JS}), click **Connect** and pick \"USB Single Serial\". Add these three files at",
+        "their addresses, the first row changed from `0x1000` to `0x0`. Leave Flash Mode, Frequency and Size at",
+        "**keep** and **Erase all** unticked, and click",
+        f"**Program**. Nothing is erased, so the {TITLE} keeps its Wi-Fi, its pairing and its settings. The app goes",
+        "at **`0x10000`**, never `0x1000`. When the log stops at \"Hard resetting via RTS pin...\", click",
+        f"**Disconnect** and unplug and replug the {TITLE} to start it —",
+        "[the steps](dist/README.md#flash-with-esptool-js).",
         "",
         *files_table(info, f"dist/{BOARD}/"),
         "",
@@ -640,11 +641,11 @@ def self_test() -> int:
     expect("TOML's readme", conf[PRODUCT]["readme"]["text"] == f"{base}{BOARD}/{LAUNCHPAD_TEXT}")
     text = f"# R\n\n## Flash from the browser\n\n{BEGIN}\n\nplaceholder\n\n{END}\n\n## Build\n"
     written = root_readme(info, text) or ""
-    expect("README's section written between the marks", "placeholder" not in written and info["launchpad"] in written)
+    expect("README's section written between the marks", "placeholder" not in written and ESPTOOL_JS in written)
     expect("README's text outside the marks kept", written.startswith("# R\n") and written.endswith("## Build\n"))
     expect("README's section idempotent", root_readme(info, written) == written)
     expect("README without marks left alone", root_readme(info, "# R\n") is None)
-    expect("the DIY steps' anchor", "## Option 2: by hand, files from your computer" in readme_text(info))
+    expect("the esptool-js steps' anchor", "## Flash with esptool-js" in readme_text(info))
     expect("Launchpad's text links the steps", repo_page(base) in launchpad_text(info, base))
 
     def refused(fn, *args) -> str | None:
@@ -727,7 +728,7 @@ def self_test() -> int:
         (tmp / "dist" / BOARD / "merged.bin").write_bytes(b"M")
         expect("check fails an extra file in dist/sticky/", run_check() == 1)
         (tmp / "dist" / BOARD / "merged.bin").unlink()
-        readme.write_text(readme.read_text().replace("one click", "one tap"))
+        readme.write_text(readme.read_text().replace("Nothing is erased", "Nothing erased"))
         expect("check fails an edited README section", run_check() == 1)
         readme.write_text(root_readme(made, text))
         expect("check passes again once restored", run_check() == 0)

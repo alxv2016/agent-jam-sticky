@@ -17,7 +17,7 @@ in `main/` and `components/`; this doc says why it is shaped so.
 | 6 | [Decisions](#6-decisions) | Why the shell is a component, why a feature is one line |
 | 7 | [Screens, routes and focus](#7-screens-routes-and-focus) | The screen stack, a screen's lifecycle, routes, who may call the router |
 | 8 | [The technology stack](#8-the-technology-stack) | Each language, framework, library and tool, the part that uses it, why it was chosen and what it is not used for |
-| 9 | [Browser flashing](#9-browser-flashing) | `dist/`, ESP Launchpad, the three parts at their offsets, why never one merged image, which way erases, the public repo |
+| 9 | [Browser flashing](#9-browser-flashing) | `dist/`, esptool-js and ESP Launchpad, the three parts at their offsets, why never one merged image, which way erases, the public repo |
 
 ---
 
@@ -317,19 +317,18 @@ how a version changes are §5.
 
 ## 9. Browser flashing
 
-**A release is three files in `dist/`, written by the `launchpad-dist` skill's `make_dist.py` from a clean commit, that
-[ESP Launchpad](https://espressif.github.io/esp-launchpad/) writes to the device from Chrome or Edge over Web Serial.**
-The one-click link erases the device first; the same three files written by hand on Launchpad's DIY page erase
-nothing, so the device keeps what it holds in NVS. The script writes the repo README's Flash from the browser section
-from the release's manifest.
+**A release is three files in `dist/`, written by the `launchpad-dist` skill's `make_dist.py` from a clean commit,
+that Espressif's [esptool-js](https://espressif.github.io/esptool-js/) writes to the device from Chrome or Edge over Web
+Serial.** Written at their offsets with **Erase all** unticked, they erase nothing, so the device keeps what it holds in
+NVS. The script writes the repo README's Flash from the browser section from the release's manifest.
 
 | Path | Holds |
 | --- | --- |
-| `dist/sticky.toml` | Launchpad's minimal-flasher config: `chip = "esp32s3"`, the three parts as `raw.githubusercontent.com` URLs and their offsets |
+| `dist/sticky.toml` | ESP Launchpad's minimal-flasher config: `chip = "esp32s3"`, the three parts as `raw.githubusercontent.com` URLs and their offsets — kept for the day Launchpad lists the CH343P |
 | `dist/sticky/bootloader.bin`, `partition-table.bin`, `agent-jam.bin` | The parts, copied from `build/` under stable names; the app is `build/agent_jam_sticky.bin` |
 | `dist/sticky/launchpad.md` | The text Launchpad shows beside the flash (`readme.text`) |
 | `dist/manifest.json` | The version, the commit, ESP-IDF's version, each part's offset, size and SHA-256, the Launchpad link |
-| `dist/README.md` | The two ways to flash, and the files with their addresses |
+| `dist/README.md` | The steps with esptool-js, the files with their addresses, and why Launchpad cannot see the device |
 
 - **The parts and their offsets are the build's own, read from `build/flasher_args.json`** — the bootloader at
   `0x0`, the partition table at `0x8000`, the app at `0x10000` today; the script never hard-codes them.
@@ -339,15 +338,25 @@ from the release's manifest.
   the time zone and the Wi-Fi switch ([STICKY_AGENT_DECK §11.2](STICKY_AGENT_DECK.md#112-the-settings-kept),
   [§12](STICKY_AGENT_DECK.md#12-wi-fi)). `make_dist.py` refuses a part that would land on the `nvs` range it reads
   from `partitions.csv`.
-- **Option 1, the one-click link, erases the whole flash before it writes** — Launchpad's minimal flasher always
-  does, with no setting to turn it off. Right for a first install; after it the device joins Wi-Fi and pairs with the
-  bridge again, with a new certificate for the bridge to pin.
-- **Option 2, the DIY page, erases nothing** — the three files at their offsets, the first row's address changed
-  from Launchpad's `0x1000` (the original ESP32's bootloader address) to `0x0`. An update keeps everything in NVS. A
-  clone does the same with `tests/bench/flash.py`.
-- **The links work only once the repo is public and `dist/` is on `main`** — Launchpad fetches the TOML and the parts
-  from `raw.githubusercontent.com`, which serves a private repo's files to nobody without a sign-in. Until then,
-  Option 2 with a local `dist/`.
+- **esptool-js, never ESP Launchpad** — Launchpad's port picker asks the browser only for the USB chips it lists
+  (`src/lib/serial.ts` in espressif/esp-launchpad), and the device's CH343P, `1a86:55d3`, is not one of them: it shows
+  "No compatible devices found" on its one-click page and its DIY page alike. esptool-js asks for any serial port.
+- **esptool-js erases nothing unless asked** — the three files at their offsets, each row's address set over its
+  default `0x1000` (the ESP32's bootloader address, not the ESP32-S3's), Flash Mode, Frequency and Size at
+  **keep** — the files carry the build's own — and **Erase all** unticked. An update keeps everything in NVS. Its
+  **Erase Flash** button, or **Erase all** ticked, wipes it: the device then joins Wi-Fi and pairs with the bridge again,
+  with a new certificate for the bridge to pin. A clone writes the same three parts with `tests/bench/flash.py`.
+- **After Program the device does not start until Disconnect and a replug or the reset pinhole** — the log ends at
+  "Hard resetting via RTS pin..." and the glass stays unchanged (seen on a V1.0, 2026-11-29). The likely cause is the
+  CH343P's DTR and RTS lines, held in reset while the browser keeps the port open `[D]`. They reach `CHIP_PU` and
+  GPIO0 through Q3 and Q4 (`tests/bench/boardport.py`). Whether esptool-js leaves RTS asserted until Disconnect is not
+  measured `[?]`.
+- **The app goes at `0x10000`** — the build's own offset; at `0x1000`, esptool-js's default for a new row, the app
+  lands over the bootloader, the partition table and NVS, and the device does not start until it is erased and flashed
+  again (seen on a V1.0, 2026-11-29).
+- **The download links work only once the repo is public and `dist/` is on `main`** — they point at
+  `raw.githubusercontent.com`, which serves a private repo's files to nobody without a sign-in. Until then, a local
+  `dist/`.
 - **A release matches a commit** — the script refuses uncommitted changes to `components/`, `main/`,
   `CMakeLists.txt`, `sdkconfig.defaults`, `partitions.csv` and `dependencies.lock`; `--allow-dirty` is for a local try
   and marks the version `-dirty`. The image is built from the untracked `sdkconfig`, so the script also refuses one

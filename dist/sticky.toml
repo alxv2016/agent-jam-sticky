@@ -1,7 +1,7 @@
 # ESP Launchpad's minimal flasher for Agent Jam for Claude Code on the reTerminal Sticky, written by
 # .agents/skills/launchpad-dist/scripts/make_dist.py — never edited by hand.
 #   https://espressif.github.io/esp-launchpad/minimal-launchpad/?flashConfigURL=https://raw.githubusercontent.com/alxv2016/agent-jam-sticky/main/dist/sticky.toml
-# Version dffbf43 (commit dffbf435bc40), ESP-IDF v6.1.1, chip esp32s3.
+# Version c2ee54e (commit c2ee54e38db0), ESP-IDF v6.1.1, chip esp32s3.
 #
 # Three parts at the offsets build/flasher_args.json gives, never one merged image. Launchpad's one-click flasher
 # erases the whole flash before it writes, so this link is a fresh install: the reTerminal Sticky's NVS at 0x9000 is wiped —

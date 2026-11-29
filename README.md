@@ -31,7 +31,15 @@ LVGL 9.
 | V2.0 | SSD2677, matte panel | The same | The same |
 
 The firmware reads which panel it has at boot. On battery it light-sleeps after a quiet spell and wakes on a button, on
-being picked up or on the cable. With more than one deck, one is active and the others wait on a standby page until you
+being picked up or on the cable.
+
+<p align="center">
+  <img src="docs/images/sticky_appearance.png" width="420" alt="Seeed Studio's diagram of the reTerminal Sticky: the AI Voice, Page Up and Page Down buttons on the right side, the SD card slot on the left, and on the bottom edge from left to right the reset pinhole (1), the microphone (2), the lanyard hole (3), the charging LED (4) and the USB-C port (5); on the back, four magnets and a metal ring">
+</p>
+
+The reset pinhole is ① on the bottom edge, at the far left beside the microphone; press it with a pin to restart the
+reTerminal Sticky. On the right side, Seeed's AI Voice button is the deck's OK, and the two below it are its up and
+down. Diagram: Seeed Studio. With more than one deck, one is active and the others wait on a standby page until you
 switch.
 
 ## The bridge
@@ -54,18 +62,20 @@ bridge by hand and troubleshooting are in the bridge's README.
 
 ## Flash from the browser
 
-No tools to install: [ESP Launchpad](https://espressif.github.io/esp-launchpad/) flashes the reTerminal Sticky from the browser
-with the files in `dist/`, each release's shipping build.
+No tools to install: Espressif's [esptool-js](https://espressif.github.io/esptool-js/) flashes the reTerminal Sticky from the browser
+with the files in [dist/](dist/), each release's shipping build.
 
 [//]: # (launchpad-dist: written by make_dist.py from dist/manifest.json, not edited by hand, to the end mark)
 
 Chrome or Edge on a desktop computer. Versions and checksums: [dist/manifest.json](dist/manifest.json).
 
-[Flash Agent Jam in ESP Launchpad](https://espressif.github.io/esp-launchpad/minimal-launchpad/?flashConfigURL=https://raw.githubusercontent.com/alxv2016/agent-jam-sticky/main/dist/sticky.toml) — one click, from its config [dist/sticky.toml](dist/sticky.toml). It erases the
-reTerminal Sticky first, as Launchpad's one-click flasher always does: set up Wi-Fi and pair with the bridge again after.
-
-By hand, keeping the settings: these three files on [ESP Launchpad](https://espressif.github.io/esp-launchpad/)'s DIY
-page, the first row's address changed from `0x1000` to `0x0` — [the steps](dist/README.md#option-2-by-hand-files-from-your-computer).
+Open [esptool-js](https://espressif.github.io/esptool-js/), click **Connect** and pick "USB Single Serial". Add these three files at
+their addresses, the first row changed from `0x1000` to `0x0`. Leave Flash Mode, Frequency and Size at
+**keep** and **Erase all** unticked, and click
+**Program**. Nothing is erased, so the reTerminal Sticky keeps its Wi-Fi, its pairing and its settings. The app goes
+at **`0x10000`**, never `0x1000`. When the log stops at "Hard resetting via RTS pin...", click
+**Disconnect** and unplug and replug the reTerminal Sticky to start it —
+[the steps](dist/README.md#flash-with-esptool-js).
 
 | Flash Address | File | Download | Size |
 | --- | --- | --- | --- |
@@ -189,7 +199,7 @@ The firmware is in `main/` and `components/`, the release in `dist/`, the knowle
 | --- | --- |
 | [main/](main/) | The entry point and `app_features.def`, the features built in |
 | [components/](components/) | The firmware: `app_shell`, `app_hooks` and `router` (the app's structure), `board` and the display drivers (`epaper`, `ssd1677`, `ssd2677`), `devices`, `lvgl_display`, `ui` and `widgets` (the design system's kit), `agent_deck` (the screens and the link to the bridge), `bench_console`, `mascot_voice`, `chiptune`, `uart_line`, `wifi_station`, `net_server`, `power_leave` and `design_tokens` |
-| `dist/` | Each release's shipping build for ESP Launchpad: three parts, its Launchpad config, `manifest.json`; written by the launchpad-dist skill |
+| [dist/](dist/) | Each release's shipping build for flashing from the browser: three parts, `manifest.json`, the steps; written by the launchpad-dist skill |
 | [tests/host/](tests/host/) | The host tests: the screens, rules and link on your computer |
 | [tests/bench/](tests/bench/) | The reTerminal Sticky scripts: `flash.py`, `boot_check.py`, `console_word.py`, `screenshot.py`, `boardport.py` (the port, lent by the bridge) |
 | [docs/](docs/) | The hardware, the e-paper refresh, the design tokens, the app's architecture, the agent deck |
