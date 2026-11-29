@@ -18,6 +18,7 @@ in `main/` and `components/`; this doc says why it is shaped so.
 | 7 | [Screens, routes and focus](#7-screens-routes-and-focus) | The screen stack, a screen's lifecycle, routes, who may call the router |
 | 8 | [The technology stack](#8-the-technology-stack) | Each language, framework, library and tool, the part that uses it, why it was chosen and what it is not used for |
 | 9 | [Browser flashing](#9-browser-flashing) | `dist/`, esptool-js and ESP Launchpad, the three parts at their offsets, why never one merged image, which way erases, the public repo |
+| 10 | [The Sticky Playground](#10-the-sticky-playground) | Agent Jam's entry in Seeed's registry, its files, firmware-only, one version once, the device test before each pull request |
 
 ---
 
@@ -370,3 +371,54 @@ NVS. The script writes the repo README's Flash from the browser section from the
 - **The device's USB-C is a WCH CH343P** ([STICKY_HARDWARE_SPECS §4.2](STICKY_HARDWARE_SPECS.md#42-devices)), seen on a
   Mac as `/dev/cu.wchusbserial*`; if no port appears, install WCH's CH34x driver. Download mode needs no button: the
   CH343P's DTR and RTS reset the chip into it ([STICKY_HARDWARE_SPECS §1.1](STICKY_HARDWARE_SPECS.md#11-pins-and-boot)).
+
+## 10. The Sticky Playground
+
+**Agent Jam's entry in Seeed's Sticky Playground is the community firmware `agent-jam`: a firmware-only package of the
+release in `dist/`, which the Playground's card installs from the browser once Seeed publishes it.** The entry is
+`firmwares/agent-jam/` in Seeed's registry,
+[Seeed-Projects/reterminal-sticky-playground-registry](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry).
+Its first version, 0.1.0, is
+[pull request #159](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry/pull/159), opened
+2026-11-29. Seeed's rules for an entry are their
+[contributing-firmware.md](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry/blob/main/docs/contributing-firmware.md);
+the steps for a new version are the
+[launchpad-dist](../.agents/skills/launchpad-dist/SKILL.md) skill's.
+
+| File in the entry | Holds | Written by |
+| --- | --- | --- |
+| `firmware.json` | The card: name, category `productivity`, summary, description, tags, author ALXV Labs, origin, the source, issues and README links, the license `GPL-3.0`, compatibility, the install notes, and each version newest first | By hand once; `make_dist.py --seeed` adds each version |
+| `README.md` | What it does, setup with the Agent Bridge, the controls, the package's origin and hashes, the install, the device test record | By hand, each version |
+| `assets/preview.jpg` | A photo of the overview on a reTerminal Sticky, 900 x 1200 | By hand, once |
+| `firmware/<version>/` | The three parts from `dist/sticky/` and Seeed's `manifest.json`: offsets in decimal, sizes, SHA-256, `flashSize` `32MB`, `dio`, `80m`, the erase prompt on a new install | `make_dist.py --seeed` |
+
+- **Firmware-only, not a source contribution** — the package is the bytes already tested from `dist/`, at the commit
+  `dist/manifest.json` names. Seeed's other route copies the project into their repo and builds it in their CI, whose
+  image would differ from the one tested and would need the whole tree copied again for each version.
+- **A version is published once** — Seeed keeps every version and never replaces one, so a new release raises
+  `PROJECT_VER` in `CMakeLists.txt` (the version the boot log and `dist/manifest.json` report as `app_version`)
+  before it is packaged; `make_dist.py --seeed` refuses a version the entry already has.
+- **The registry clone sits beside this repo** — `../reterminal-sticky-playground-registry`, its `origin` the fork
+  `alxv2016/reterminal-sticky-playground-registry` and its `upstream` Seeed's. Pushing and opening a pull request are
+  the person's word.
+- **Each version is tested on both boards from the package itself before its pull request** — Seeed's template asks
+  for first boot, the main workflow, the buttons and touch, a reboot that keeps what is saved, a USB reconnection and
+  a second install; the results go in the entry's `README.md`.
+- **Seeed's flasher asks to erase on a first install** — `new_install_prompt_erase`; the install note in
+  `firmware.json` says to accept it on a first install and skip it on an update, which keeps NVS (§9).
+- **The flash size is `32MB`** — the reTerminal Sticky's flash
+  ([STICKY_HARDWARE_SPECS §2](STICKY_HARDWARE_SPECS.md#2-firmware-facts)); Seeed's `create:manifest` tool writes
+  `16MB` unless told otherwise.
+- **The flash mode is `dio`, though the board runs QIO** — when QIO is chosen, ESP-IDF writes `dio` into the image's
+  header and the bootloader then switches the flash to QIO (`ESPTOOLPY_FLASHMODE` in its `esptool_py` Kconfig: "dio
+  mode for QIO/QOUT, bootloader then upgrades"). `build/flasher_args.json` gives `dio`.
+- **The preview carries no EXIF** — a phone's photo holds where and when it was taken and the phone, which a public
+  pull request would publish; the preview keeps only the image and its colour profile.
+- **Seeed's flasher on the CH343P is not yet seen** `[?]` — ESP Launchpad's picker cannot see the chip (§9), and no
+  install through Seeed's flasher has been tried.
+
+**Version 0.1.0 on the target, 2026-11-29:** installed twice on a V1.0 and twice on a V2.0 by
+`tests/bench/flash.py`, pointed at the package's three parts and their offsets, with no erase; every boot clean. The
+person answered a permission request and a question on each board, and confirmed the buttons, touch and their
+settings kept. Each linked to the bridge over USB and, unplugged, over Wi-Fi; the V2.0, paired before its installs,
+linked over Wi-Fi after them with no new pairing.

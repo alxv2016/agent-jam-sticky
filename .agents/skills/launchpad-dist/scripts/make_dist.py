@@ -5,6 +5,7 @@
     python3 .agents/skills/launchpad-dist/scripts/make_dist.py --check                  # dist/ against its manifest
     python3 .agents/skills/launchpad-dist/scripts/make_dist.py --test                   # the script's own cases
     python3 .agents/skills/launchpad-dist/scripts/make_dist.py --base-url https://…/dist/
+    python3 .agents/skills/launchpad-dist/scripts/make_dist.py --seeed ../reterminal-sticky-playground-registry
 
 One board, one image: the reTerminal Sticky, V1.0 (SSD1677) and V2.0 (SSD2677) alike. It builds with `idf.py build`
 in build/ (ESP-IDF 6.1.1 activated, through the build-run-test skill's quiet.py), refuses an sdkconfig that reads
@@ -31,6 +32,14 @@ offsets matching build/flasher_args.json when it exists, no firmware change comm
 each part's content scanned again (not over NVS, no private key). With no dist/ at all it passes, the README's marks
 present: no release is packaged yet. The build is checked and staged before dist/ is touched, so a refusal leaves
 dist/ as it was.
+
+--seeed <clone> builds nothing: it takes the release in dist/, once --check passes, to a clone of Seeed's Sticky
+Playground registry as a new version of the entry firmwares/agent-jam (APP_ARCHITECTURE §10): the three parts into
+firmware/<PROJECT_VER>/, Seeed's manifest.json beside them (decimal offsets, each part's size and SHA-256, the flash
+settings, the erase prompt on a new install), and the version first in firmware.json's flash.versions. A version is
+published once, so it refuses one the entry already has: raise PROJECT_VER in CMakeLists.txt and package again. It
+refuses a -dirty release and an entry with no firmware.json; the entry itself, its README and its test record are
+written by hand.
 """
 
 from __future__ import annotations
@@ -95,6 +104,9 @@ DRIVER = "Its USB-C goes through a WCH CH343P USB-serial chip; if no port appear
 
 # The repo's README.md carries its section between these marks — Markdown comments, drawn by no renderer — written
 # from the manifest and checked by --check.
+SEEED_ID = "agent-jam"  # the entry's folder and id in Seeed's Sticky Playground registry (APP_ARCHITECTURE §10)
+SEEED_BAUD = 460800  # the baud Seeed's manifests pass the browser flasher
+SEEED_CHANNEL = "experimental"  # a new version's channel; the person moves it to beta or stable in the PR
 BEGIN = "[//]: # (launchpad-dist: written by make_dist.py from dist/manifest.json, not edited by hand, to the end mark)"
 END = "[//]: # (launchpad-dist: end)"
 
@@ -447,6 +459,57 @@ def write_dist(out: Path, base: str, meta: dict, parts: list[tuple[str, str, byt
     return info
 
 
+def seeed_manifest(info: dict) -> dict:
+    """Seeed's flash manifest for dist/'s parts, from dist/manifest.json: offsets in decimal, as their schema asks."""
+    flash = info.get("flash", {})
+    return {"name": PRODUCT, "version": info["app_version"], "flashSize": flash.get("flash_size", "32MB"),
+            "flashMode": flash.get("flash_mode", "dio"), "flashFreq": flash.get("flash_freq", "80m"),
+            "baudRate": SEEED_BAUD, "new_install_prompt_erase": True,
+            "builds": [{"chipFamily": "ESP32-S3",
+                        "parts": [{"path": p["name"], "offset": int(p["offset"], 16), "size": p["size"],
+                                   "sha256": p["sha256"]} for p in info["parts"]]}]}
+
+
+def seeed_add_version(firmware: dict, version: str) -> str | None:
+    """The version first in firmware.json's flash.versions; why not, when the entry already has it."""
+    versions = firmware.setdefault("flash", {}).setdefault("versions", [])
+    if any(v.get("version") == version for v in versions):
+        return (f"version {version} is already in the entry: a version is published once — raise PROJECT_VER in "
+                "CMakeLists.txt and package again")
+    versions.insert(0, {"version": version, "channel": SEEED_CHANNEL,
+                        "manifestPath": f"firmware/{version}/manifest.json"})
+    return None
+
+
+def cmd_seeed(registry: Path, dist: Path = DIST, checked=None) -> int:
+    """dist/'s release into the registry clone's entry as a new version; refuses before writing anything."""
+    if (checked or check)(dist) != 0:
+        refuse("dist/ fails its check; package the release again first")
+    info = json.loads((dist / "manifest.json").read_text())
+    version = info.get("app_version", "")
+    if info.get("version", "").endswith("-dirty") or not version:
+        refuse("dist/ holds a -dirty release or no app version; package a committed one")
+    entry = registry / "firmwares" / SEEED_ID
+    if not (entry / "firmware.json").is_file():
+        refuse(f"no {entry / 'firmware.json'}: the entry is made once, by hand (APP_ARCHITECTURE §10)")
+    out = entry / "firmware" / version
+    if out.exists():
+        refuse(f"{out} exists: a version is published once — raise PROJECT_VER in CMakeLists.txt and package again")
+    firmware = json.loads((entry / "firmware.json").read_text())
+    problem = seeed_add_version(firmware, version)
+    if problem:
+        refuse(problem)
+    out.mkdir(parents=True)
+    for p in info["parts"]:
+        shutil.copyfile(dist / BOARD / p["name"], out / p["name"])
+    (out / "manifest.json").write_text(json.dumps(seeed_manifest(info), indent=2) + "\n")
+    (entry / "firmware.json").write_text(json.dumps(firmware, indent=2, ensure_ascii=False) + "\n")
+    print(f"make_dist --seeed: {PRODUCT} {version} ({info['version']}) → {out}")
+    print("next: the README's version, origin, hashes and test record by hand; npm test and npm run validate in the "
+          "clone; the device test on both boards; then the PR (APP_ARCHITECTURE §10)")
+    return 0
+
+
 def cmd_build(args: argparse.Namespace) -> int:
     readme = REPO / "README.md"
     if not marks_in(readme.read_text()):
@@ -732,6 +795,36 @@ def self_test() -> int:
         expect("check fails an edited README section", run_check() == 1)
         readme.write_text(root_readme(made, text))
         expect("check passes again once restored", run_check() == 0)
+
+        # --seeed into a made-up registry clone.
+        made["app_version"] = "1.2.3"
+        (tmp / "dist" / "manifest.json").write_text(json.dumps(made, indent=2) + "\n")
+        seeed = seeed_manifest(made)
+        expect("Seeed's offsets in decimal", [p["offset"] for p in seeed["builds"][0]["parts"]] == [0, 0x8000, 0x10000])
+        expect("Seeed's manifest takes PROJECT_VER", seeed["version"] == "1.2.3")
+        entry = tmp / "registry" / "firmwares" / SEEED_ID
+
+        def run_seeed() -> bool:
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    return cmd_seeed(tmp / "registry", tmp / "dist", lambda _: 0) == 0
+            except SystemExit:
+                return False
+
+        expect("--seeed refuses a clone with no entry", not run_seeed())
+        entry.mkdir(parents=True)
+        (entry / "firmware.json").write_text(json.dumps({"id": SEEED_ID, "flash": {"versions": [
+            {"version": "1.0.0", "channel": "beta", "manifestPath": "firmware/1.0.0/manifest.json"}]}}))
+        expect("--seeed writes a new version", run_seeed())
+        written = json.loads((entry / "firmware" / "1.2.3" / "manifest.json").read_text())
+        parts_ok = all((entry / "firmware" / "1.2.3" / p["path"]).read_bytes()
+                       == (tmp / "dist" / BOARD / p["path"]).read_bytes() for p in written["builds"][0]["parts"])
+        expect("--seeed copies dist/'s parts unchanged", parts_ok)
+        listed = json.loads((entry / "firmware.json").read_text())["flash"]["versions"]
+        expect("--seeed puts the version first", [v["version"] for v in listed] == ["1.2.3", "1.0.0"])
+        expect("--seeed refuses a version published once", not run_seeed())
+        expect("a version already listed refused", seeed_add_version({"flash": {"versions": [
+            {"version": "1.2.3"}]}}, "1.2.3") is not None)
     for name in failures:
         print(f"  FAIL {name}")
     print(f"make_dist --test: {'OK' if not failures else f'{len(failures)} failure(s)'}")
@@ -749,9 +842,13 @@ def main() -> int:
     parser.add_argument("--log-dir", type=Path, help="quiet.py's log directory; pass the scratchpad")
     parser.add_argument("--check", action="store_true", help="verify dist/ against its manifest; builds nothing")
     parser.add_argument("--test", action="store_true", help="the script's own cases; builds and writes nothing")
+    parser.add_argument("--seeed", type=Path, metavar="CLONE",
+                        help="dist/'s release into a clone of Seeed's Sticky Playground registry as a new version")
     args = parser.parse_args()
     if args.test:
         return self_test()
+    if args.seeed:
+        return cmd_seeed(args.seeed.resolve())
     return check() if args.check else cmd_build(args)
 
 

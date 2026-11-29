@@ -89,7 +89,7 @@ Scope is `portable` or `project`
 | [`show-me`](.agents/skills/show-me/SKILL.md) | Any picture the work needs, at the lowest fidelity that answers: a diagram (Mermaid in a small HTML page, or a text view for code), a sketch beside the real screens, or a mock at real size in the tokens — the `ux-designer` and `ui-designer` draw with it, and the person can ask for one any time; the `ui-designer`'s gates still decide which mock needs a yes | `portable` |
 | [`secrets-handling`](.agents/skills/secrets-handling/SKILL.md) | How the product takes, stores, shows, logs and rotates its users' secrets; bench and CI credentials; after a leak; the secret scan | `portable` |
 | [`build-run-test`](.agents/skills/build-run-test/SKILL.md) | Building, running, testing, screenshots, a fresh clone, an app that will not start | `project` |
-| [`launchpad-dist`](.agents/skills/launchpad-dist/SKILL.md) | A release for flashing from the browser: the reTerminal Sticky's one image into `dist/` for esptool-js as three parts, never one merged image; `make_dist.py` and its `--check` | `project` |
+| [`launchpad-dist`](.agents/skills/launchpad-dist/SKILL.md) | A release for flashing from the browser: the reTerminal Sticky's one image into `dist/` for esptool-js as three parts, never one merged image; a new version of its Sticky Playground entry in Seeed's registry; `make_dist.py`, its `--check` and `--seeed` | `project` |
 | [`docs-authoring-and-sync`](.agents/skills/docs-authoring-and-sync/SKILL.md) | Creating a doc, any doc change, or code a doc describes; carries the documentation guidelines, the doc templates and the doc checks | `portable` |
 | [`commit-message`](.agents/skills/commit-message/SKILL.md) | Writing a commit | `project` |
 

@@ -65,6 +65,9 @@ bridge by hand and troubleshooting are in the bridge's README.
 No tools to install: Espressif's [esptool-js](https://espressif.github.io/esptool-js/) flashes the reTerminal Sticky from the browser
 with the files in [dist/](dist/), each release's shipping build.
 
+Agent Jam is also submitted to Seeed's Sticky Playground, for a one-click install from its card there:
+[pull request #159](https://github.com/Seeed-Projects/reterminal-sticky-playground-registry/pull/159).
+
 [//]: # (launchpad-dist: written by make_dist.py from dist/manifest.json, not edited by hand, to the end mark)
 
 Chrome or Edge on a desktop computer. Versions and checksums: [dist/manifest.json](dist/manifest.json).
