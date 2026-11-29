@@ -59,7 +59,19 @@ with the files in `dist/`, each release's shipping build.
 
 [//]: # (launchpad-dist: written by make_dist.py from dist/manifest.json, not edited by hand, to the end mark)
 
-The release's files and links are written here by the launchpad-dist skill.
+Chrome or Edge on a desktop computer. Versions and checksums: [dist/manifest.json](dist/manifest.json).
+
+[Flash Agent Jam in ESP Launchpad](https://espressif.github.io/esp-launchpad/minimal-launchpad/?flashConfigURL=https://raw.githubusercontent.com/alxv2016/agent-jam-sticky/main/dist/sticky.toml) — one click, from its config [dist/sticky.toml](dist/sticky.toml). It erases the
+reTerminal Sticky first, as Launchpad's one-click flasher always does: set up Wi-Fi and pair with the bridge again after.
+
+By hand, keeping the settings: these three files on [ESP Launchpad](https://espressif.github.io/esp-launchpad/)'s DIY
+page, the first row's address changed from `0x1000` to `0x0` — [the steps](dist/README.md#option-2-by-hand-files-from-your-computer).
+
+| Flash Address | File | Download | Size |
+| --- | --- | --- | --- |
+| `0x0` | [dist/sticky/bootloader.bin](dist/sticky/bootloader.bin) | [raw](https://raw.githubusercontent.com/alxv2016/agent-jam-sticky/main/dist/sticky/bootloader.bin) | 22,096 B |
+| `0x8000` | [dist/sticky/partition-table.bin](dist/sticky/partition-table.bin) | [raw](https://raw.githubusercontent.com/alxv2016/agent-jam-sticky/main/dist/sticky/partition-table.bin) | 3,072 B |
+| `0x10000` | [dist/sticky/agent-jam.bin](dist/sticky/agent-jam.bin) | [raw](https://raw.githubusercontent.com/alxv2016/agent-jam-sticky/main/dist/sticky/agent-jam.bin) | 2,344,848 B |
 
 [//]: # (launchpad-dist: end)
 

@@ -1,0 +1,46 @@
+{
+  "generated_by": ".agents/skills/launchpad-dist/scripts/make_dist.py",
+  "base_url": "https://raw.githubusercontent.com/alxv2016/agent-jam-sticky/main/dist/",
+  "board": "sticky",
+  "title": "reTerminal Sticky",
+  "app_name": "Agent Jam for Claude Code",
+  "version": "dffbf43",
+  "commit": "dffbf435bc40b06e3fbb24c3c54bb665ff182420",
+  "app_version": "0.1.0",
+  "idf": "v6.1.1",
+  "chip": "esp32s3",
+  "flash": {
+    "flash_mode": "dio",
+    "flash_size": "32MB",
+    "flash_freq": "80m"
+  },
+  "built": "2026-11-29",
+  "toml": "sticky.toml",
+  "launchpad": "https://espressif.github.io/esp-launchpad/minimal-launchpad/?flashConfigURL=https://raw.githubusercontent.com/alxv2016/agent-jam-sticky/main/dist/sticky.toml",
+  "parts": [
+    {
+      "name": "bootloader.bin",
+      "role": "bootloader",
+      "offset": "0x0",
+      "size": 22096,
+      "sha256": "768335eb059a6f0797548fe6b1f90569b45942ad4f3ee0d3147370e2552e8695",
+      "url": "https://raw.githubusercontent.com/alxv2016/agent-jam-sticky/main/dist/sticky/bootloader.bin"
+    },
+    {
+      "name": "partition-table.bin",
+      "role": "partition-table",
+      "offset": "0x8000",
+      "size": 3072,
+      "sha256": "fa2007c7d4c5c0ff14036891a562c9f298dbb7ea00253440bfe179a0cebfafa4",
+      "url": "https://raw.githubusercontent.com/alxv2016/agent-jam-sticky/main/dist/sticky/partition-table.bin"
+    },
+    {
+      "name": "agent-jam.bin",
+      "role": "app",
+      "offset": "0x10000",
+      "size": 2344848,
+      "sha256": "bdf1e5cc0d715fe4cd511f91b8545c202652043edad49279a40b52d067c9e87a",
+      "url": "https://raw.githubusercontent.com/alxv2016/agent-jam-sticky/main/dist/sticky/agent-jam.bin"
+    }
+  ]
+}
