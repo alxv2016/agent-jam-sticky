@@ -20,7 +20,7 @@ a widget, a fix — and even design new animations for the mascot just by descri
 
 ## The reTerminal Sticky
 
-Agent Jam runs on Seeed Studio's reTerminal Sticky, V1.0 or V2.0, from one firmware image. The board is an ESP32-S3R8
+Agent Jam runs on Seeed Studio's [reTerminal Sticky](https://www.seeedstudio.com/sticky/), V1.0 or V2.0, from one firmware image. The board is an ESP32-S3R8
 with 8 MB of PSRAM and 32 MB of flash, a 3.97-inch 800 × 480 e-paper panel held in portrait, touch, three buttons (up,
 down and OK), a buzzer, a motion sensor, a fuel gauge and a 750 mAh battery. The firmware is ESP-IDF 6.1.1 in C++ with
 LVGL 9.
